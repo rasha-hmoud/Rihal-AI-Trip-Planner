@@ -1,19 +1,22 @@
 """
-AI trip planner.
+AI trip planner: retrieval-augmented generation with a validate-and-repair loop.
 
 The language model builds the itinerary itself, using only the places stored
 in Rihal's database (the Firestore `places` collection):
 
-    1. Retrieve   pick the candidate places for this trip from the database
-                  (interests, must-visit places, opening hours on the trip dates)
-    2. Plan       the model chooses the places, the day and the order, and a
-                  reason for each stop, as JSON that follows a fixed schema
-    3. Validate   every stop is checked against the database and real travel
-                  times: unknown places are dropped, times are shifted to leave
-                  room for travel, and visits outside opening hours or the
-                  day's window are rejected
-    4. Fallback   if the model is unavailable or returns nothing usable, the
-                  rule-based planner builds the plan instead
+    1. Retrieve   rank the places for this visitor with hybrid search:
+                  semantic similarity between the visitor's request and each
+                  place's description (embeddings, cosine), blended with the
+                  rule-based interest score; drop places closed all trip
+    2. Generate   the model picks the places, the day, the order and a reason
+                  for each stop, as JSON constrained by a strict schema
+    3. Validate   every stop is checked against the database, opening hours
+                  and real travel times; unknown places are dropped, times are
+                  shifted to leave room for travel, impossible visits rejected
+    4. Repair     the validator's findings go back to the model, which returns
+                  a corrected plan; the better of the two plans is kept
+    5. Fallback   if the model is unavailable or nothing usable survives, the
+                  rule-based planner builds the plan
 
 The result has the same shape as `recommend_and_plan()`, so /planner callers
 do not change.
@@ -24,12 +27,13 @@ from __future__ import annotations
 import json
 import math
 import os
-from collections import defaultdict
+import time as clock
 from datetime import date as date_cls
 from datetime import datetime, time, timedelta
 from typing import Callable
 from zoneinfo import ZoneInfo
 
+from llm.place_retrieval import EmbedFunction, semantic_scores
 from rahhal_rules_dynamic import (
     PLANNING_WINDOWS,
     WEEKDAYS_AR,
@@ -50,6 +54,11 @@ from services.routing_service import build_route_cache
 RIYADH = ZoneInfo("Asia/Riyadh")
 
 MAX_CANDIDATES = 40
+
+SEMANTIC_TOP_K = 8          # places the request alone can bring into the candidates
+SEMANTIC_WEIGHT = 0.5       # share of semantic similarity in the hybrid score
+
+MAX_REPAIR_ROUNDS = 1
 
 DEFAULT_MODEL = "gpt-6-luna"
 
@@ -109,7 +118,8 @@ PLAN_SCHEMA = {
 INSTRUCTIONS = """
 You are the trip planner of Rihal, a tourism app for Al-Madinah Al-Munawwarah.
 Build a day-by-day itinerary for the visitor described in `trip`, using ONLY
-the places listed in `places`. They come from Rihal's own database.
+the places listed in `places`. They come from Rihal's own database and are
+ordered by `relevance` to this visitor (highest first).
 
 Hard rules:
 - Use only place_id values that appear in `places`. Never invent a place.
@@ -126,7 +136,8 @@ Hard rules:
   put it in `skipped` with the reason.
 
 Planning guidance:
-- Match the visitor's interests and preferred time of day.
+- Follow trip.request (the visitor's own words) and trip.interests.
+- Prefer places with higher relevance, but keep the day practical.
 - Group places that are close to each other on the same day and avoid
   crossing the city back and forth.
 - Avoid outdoor places (is_outdoor = true) between 11:00 and 16:00.
@@ -141,6 +152,17 @@ Output:
   trip.language.
 - `summary`: two or three sentences in trip.language describing the plan.
 """.strip()
+
+
+REPAIR_INSTRUCTIONS = (
+    INSTRUCTIONS
+    + """
+
+Your previous plan is in `previous_plan`. Rihal's validator checked it against
+the database, opening hours and real travel times and found the problems in
+`problems`. Return a corrected, complete plan: fix or replace every stop that
+has a problem, keep the stops that had none, and follow all the rules above."""
+)
 
 
 # ============================================================
@@ -205,8 +227,16 @@ def closed_all_trip(place: dict, dates: list[date_cls]) -> bool:
     return bool(dates) and all(hours_on(place, d) == "closed" for d in dates)
 
 
+def _min_max(values: dict[str, float]) -> dict[str, float]:
+    if not values:
+        return {}
+    lo, hi = min(values.values()), max(values.values())
+    span = hi - lo
+    return {k: ((v - lo) / span if span else 1.0) for k, v in values.items()}
+
+
 # ============================================================
-# 1. Retrieve candidates from the database
+# 1. Retrieve: hybrid ranking of database places
 # ============================================================
 
 
@@ -217,13 +247,23 @@ def build_candidates(
     dates,
     selected_place_ids=None,
     visited_place_ids=None,
+    semantic=None,
     max_candidates=MAX_CANDIDATES,
 ):
-    """Return (catalog for the model, places by id, places closed for the whole trip)."""
+    """Return (catalog for the model, places by id, places closed for the whole trip).
+
+    `semantic` maps place_id -> cosine similarity to the visitor's request. When
+    it is given, the ranking blends it with the interest score, and the top
+    semantic matches are kept even if no interest chip matches them.
+    """
     selected = set(selected_place_ids or [])
     visited = set(visited_place_ids or [])
+    semantic = semantic or {}
 
-    ranked, closed = [], []
+    semantic_norm = _min_max(semantic)
+    semantic_top = set(sorted(semantic, key=semantic.get, reverse=True)[:SEMANTIC_TOP_K])
+
+    pool = []
     for place in places:
         place_id = place.get("place_id")
         coords = get_coordinates(place)
@@ -231,41 +271,54 @@ def build_candidates(
             continue
         if selected and place_id not in selected:
             continue
-
         interest = preference_score(place, user_preferences)
-        if not selected and user_preferences and interest <= 0:
-            continue
+        relevant = bool(selected) or not user_preferences or interest > 0 or place_id in semantic_top
+        if relevant:
+            pool.append((place, interest, coords))
+
+    interest_norm = _min_max({p["place_id"]: i for p, i, _ in pool})
+
+    ranked, closed = [], []
+    for place, interest, coords in pool:
+        place_id = place["place_id"]
         if closed_all_trip(place, dates):
             closed.append(place)
             continue
-
+        if semantic_norm:
+            relevance = (1 - SEMANTIC_WEIGHT) * interest_norm.get(place_id, 0.0) + SEMANTIC_WEIGHT * semantic_norm.get(
+                place_id, 0.0
+            )
+        else:
+            relevance = interest_norm.get(place_id, 0.0)
         distance = haversine_km(lodging_coordinates, coords) if lodging_coordinates else 0.0
-        ranked.append((interest, -distance, place, distance))
+        ranked.append((relevance, -distance, place, distance, interest))
 
     ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
     ranked = ranked[:max_candidates]
 
     catalog, by_id = [], {}
-    for interest, _, place, distance in ranked:
+    for relevance, _, place, distance, interest in ranked:
         place_id = place["place_id"]
         lat, lng = get_coordinates(place)
         by_id[place_id] = place
-        catalog.append(
-            {
-                "place_id": place_id,
-                "name_ar": place.get("name_ar"),
-                "name_en": place.get("name_en"),
-                "category": place.get("category"),
-                "description": place.get("description"),
-                "is_outdoor": bool(place.get("is_outdoor")),
-                "visit_minutes": get_visit_duration_minutes(place),
-                "interest_match": round(interest, 2),
-                "lat": round(lat, 5),
-                "lng": round(lng, 5),
-                "distance_from_start_km": round(distance, 2),
-                "opening_hours": {d.isoformat(): hours_on(place, d) for d in dates},
-            }
-        )
+        entry = {
+            "place_id": place_id,
+            "name_ar": place.get("name_ar"),
+            "name_en": place.get("name_en"),
+            "category": place.get("category"),
+            "description": place.get("description"),
+            "is_outdoor": bool(place.get("is_outdoor")),
+            "visit_minutes": get_visit_duration_minutes(place),
+            "relevance": round(relevance, 3),
+            "interest_match": round(interest, 2),
+            "lat": round(lat, 5),
+            "lng": round(lng, 5),
+            "distance_from_start_km": round(distance, 2),
+            "opening_hours": {d.isoformat(): hours_on(place, d) for d in dates},
+        }
+        if place_id in semantic:
+            entry["semantic_match"] = round(semantic[place_id], 3)
+        catalog.append(entry)
     return catalog, by_id, closed
 
 
@@ -275,7 +328,7 @@ def build_candidates(
 
 
 def _wait_for_opening(place, start_dt, duration, day_end):
-    """Latest-possible fix: wait until the place opens later the same day."""
+    """Wait until the place opens later the same day, if the visit still fits."""
     day_hours = (place.get("opening_hours") or {}).get(WEEKDAYS_AR[start_dt.weekday()], {})
     openings = sorted(
         datetime.combine(start_dt.date(), parse_hhmm(i["open"]))
@@ -303,7 +356,13 @@ def validate_and_schedule(
     lodging_coordinates,
     transport_mode="auto",
     route_cache=None,
+    closed_ids=frozenset(),
 ):
+    """Return (plan, scheduled ids, rejections). A rejection records why a stop failed.
+
+    `closed_ids` are database places left out of the candidates because they are
+    closed for the whole trip; proposing one is reported as "closed".
+    """
     window_start, window_end = window
     allowed_dates = {d.isoformat() for d in dates}
 
@@ -314,7 +373,7 @@ def validate_and_schedule(
         date_key = day.get("date")
         if date_key not in allowed_dates:
             for stop in day.get("stops", []):
-                rejected.setdefault(stop.get("place_id"), "invalid_date")
+                rejected.setdefault(stop.get("place_id"), {"code": "invalid_date", "date": date_key})
             continue
 
         day_date = datetime.strptime(date_key, "%Y-%m-%d").date()
@@ -324,8 +383,11 @@ def validate_and_schedule(
 
         for stop in day.get("stops", []):
             place_id = stop.get("place_id")
+            if place_id in closed_ids:
+                rejected[place_id] = {"code": "closed", "date": date_key}
+                continue
             if place_id not in by_id:
-                rejected[place_id] = "not_in_database"
+                rejected[place_id] = {"code": "not_in_database", "date": date_key}
                 continue
             if place_id in scheduled:
                 continue
@@ -346,17 +408,25 @@ def validate_and_schedule(
             start_dt = max(earliest, proposed)
             duration = get_visit_duration_minutes(place)
             end_dt = start_dt + timedelta(minutes=duration)
+            detail = {
+                "date": date_key,
+                "proposed_start": stop.get("start"),
+                "earliest_arrival": earliest.strftime("%H:%M"),
+                "visit_minutes": duration,
+                "day_window_end": day_end.strftime("%H:%M"),
+                "opening_hours": hours_on(place, day_date),
+            }
 
             if end_dt > day_end:
-                rejected[place_id] = "remaining_time"
+                rejected[place_id] = {"code": "remaining_time", **detail}
                 continue
 
             is_open, opening_note = is_open_for_visit(place, start_dt, end_dt)
             if not is_open:
                 waited = _wait_for_opening(place, start_dt, duration, day_end)
                 if waited is None:
-                    day_hours = (place.get("opening_hours") or {}).get(WEEKDAYS_AR[day_date.weekday()], {})
-                    rejected[place_id] = "closed" if not day_hours.get("intervals") else "opening_hours"
+                    code = "closed" if detail["opening_hours"] == "closed" else "opening_hours"
+                    rejected[place_id] = {"code": code, **detail}
                     continue
                 start_dt, end_dt, opening_note = waited
 
@@ -388,6 +458,49 @@ def validate_and_schedule(
             current_dt, current_location = end_dt, coords
 
     return plan, scheduled, rejected
+
+
+# ============================================================
+# 4. Repair: turn validator findings into feedback for the model
+# ============================================================
+
+
+def describe_problems(rejected: dict, missing_must_include: list[str]) -> list[dict]:
+    problems = []
+    for place_id, r in rejected.items():
+        code = r["code"]
+        if code == "not_in_database":
+            text = f"{place_id} is not in `places`. Use only listed place_id values."
+        elif code == "invalid_date":
+            text = f"{r.get('date')} is not one of trip.dates."
+        elif code == "closed":
+            text = f"{place_id} is closed on {r['date']}."
+        elif code == "opening_hours":
+            text = (
+                f"{place_id} is open {r['opening_hours']} on {r['date']}; a {r['visit_minutes']}-minute visit "
+                f"starting {r['proposed_start']} (earliest arrival {r['earliest_arrival']}) does not fit."
+            )
+        else:  # remaining_time
+            text = (
+                f"{place_id} does not fit on {r['date']}: earliest arrival after the previous stop is "
+                f"{r['earliest_arrival']} and a {r['visit_minutes']}-minute visit would end after "
+                f"{r['day_window_end']}."
+            )
+        problems.append({"place_id": place_id, "problem": code, "detail": text})
+    for place_id in missing_must_include:
+        problems.append(
+            {
+                "place_id": place_id,
+                "problem": "must_include_missing",
+                "detail": f"{place_id} is in trip.must_include but is neither scheduled nor in `skipped`.",
+            }
+        )
+    return problems
+
+
+def _quality(scheduled, rejected):
+    """Higher is better: more valid stops, fewer rejected ones."""
+    return (len(scheduled), -len(rejected))
 
 
 # ============================================================
@@ -427,13 +540,18 @@ def plan_trip(
     visited_place_ids=None,
     transport_mode="auto",
     language="ar",
+    request_text="",
     mode="ai",
     llm: LLMFunction | None = None,
+    embed: EmbedFunction | None = None,
+    max_repair_rounds: int = MAX_REPAIR_ROUNDS,
 ):
     """Build a trip plan. mode="ai" lets the model plan; mode="rules" uses the rule planner."""
+    started = clock.perf_counter()
     arrival_dt = to_local_naive(arrival_dt)
     departure_dt = datetime.combine(to_local_naive(departure_dt).date(), time.min)  # checkout day
     preferred_time = normalize_preferred_time(preferred_time)
+    meta = {"llm_calls": 0, "repair_rounds": 0, "retrieval": "interest_only"}
 
     def rules(fallback_reason=None):
         result = recommend_and_plan(
@@ -451,6 +569,7 @@ def plan_trip(
         result["planner_used"] = "rules"
         if fallback_reason:
             result["ai_fallback_reason"] = fallback_reason
+            result["ai_meta"] = {**meta, "latency_ms": round((clock.perf_counter() - started) * 1000)}
         return result
 
     if mode != "ai":
@@ -459,6 +578,16 @@ def plan_trip(
     dates = trip_dates(arrival_dt, departure_dt)
     window = PLANNING_WINDOWS.get(preferred_time, PLANNING_WINDOWS["any"])
 
+    # --- 1. Retrieve ---------------------------------------------------
+    query = " ".join(filter(None, [request_text, *(user_preferences or [])])).strip()
+    semantic = {}
+    if query:
+        try:
+            semantic = semantic_scores(places, query, embed)
+            meta["retrieval"] = "hybrid"
+        except Exception as error:  # embeddings unavailable: rank by interest only
+            meta["retrieval_error"] = type(error).__name__
+
     catalog, by_id, closed = build_candidates(
         places,
         user_preferences,
@@ -466,7 +595,9 @@ def plan_trip(
         dates,
         selected_place_ids=selected_place_ids,
         visited_place_ids=visited_place_ids,
+        semantic=semantic,
     )
+    meta["candidates"] = len(catalog)
     if not catalog:
         return rules("no_candidates")
 
@@ -480,6 +611,7 @@ def plan_trip(
             ),
             "preferred_time": preferred_time,
             "transport_mode": transport_mode,
+            "request": request_text,
             "interests": list(user_preferences or []),
             "must_include": list(selected_place_ids or []),
             "language": language,
@@ -487,8 +619,11 @@ def plan_trip(
         "places": catalog,
     }
 
+    # --- 2. Generate ---------------------------------------------------
+    llm = llm or openai_llm
     try:
-        ai_plan = (llm or openai_llm)(INSTRUCTIONS, payload, PLAN_SCHEMA)
+        ai_plan = llm(INSTRUCTIONS, payload, PLAN_SCHEMA)
+        meta["llm_calls"] += 1
     except Exception as error:  # model outage, timeout or invalid JSON
         return rules(f"llm_error: {type(error).__name__}")
 
@@ -499,25 +634,58 @@ def plan_trip(
     except Exception:
         route_cache = None  # straight-line estimates are used instead
 
-    plan, scheduled, rejected = validate_and_schedule(
-        ai_plan,
-        by_id,
-        dates,
-        arrival_dt,
-        departure_dt,
-        window,
-        lodging_coordinates,
-        transport_mode=transport_mode,
-        route_cache=route_cache,
-    )
+    closed_ids = frozenset(p["place_id"] for p in closed)
+
+    def validate(candidate_plan):
+        return validate_and_schedule(
+            candidate_plan,
+            by_id,
+            dates,
+            arrival_dt,
+            departure_dt,
+            window,
+            lodging_coordinates,
+            transport_mode=transport_mode,
+            route_cache=route_cache,
+            closed_ids=closed_ids,
+        )
+
+    # --- 3. Validate, 4. Repair ----------------------------------------
+    plan, scheduled, rejected = validate(ai_plan)
+    meta["rejected_first_pass"] = len(rejected)
+    meta["hallucinated_first_pass"] = sum(1 for r in rejected.values() if r["code"] == "not_in_database")
+
+    for _ in range(max_repair_rounds):
+        skipped_ids = {s.get("place_id") for s in ai_plan.get("skipped", [])}
+        missing = [
+            pid for pid in (selected_place_ids or []) if pid in by_id and pid not in scheduled and pid not in skipped_ids
+        ]
+        if not rejected and not missing:
+            break
+        repair_payload = {
+            **payload,
+            "previous_plan": ai_plan,
+            "problems": describe_problems(rejected, missing),
+        }
+        try:
+            repaired = llm(REPAIR_INSTRUCTIONS, repair_payload, PLAN_SCHEMA)
+            meta["llm_calls"] += 1
+        except Exception:
+            break  # keep the plan we already have
+        meta["repair_rounds"] += 1
+        r_plan, r_scheduled, r_rejected = validate(repaired)
+        if _quality(r_scheduled, r_rejected) >= _quality(scheduled, rejected):
+            ai_plan, plan, scheduled, rejected = repaired, r_plan, r_scheduled, r_rejected
+
     if not scheduled:
         return rules("ai_plan_empty_after_validation")
 
+    # --- Unscheduled places, with reasons -----------------------------
     unscheduled, listed = [], set()
     skipped_reasons = {s.get("place_id"): s.get("reason") for s in ai_plan.get("skipped", [])}
-    for place_id, code in rejected.items():
+    for place_id, r in rejected.items():
         if place_id in by_id and place_id not in scheduled:
-            unscheduled.append(_unscheduled_entry(by_id[place_id], code))
+            unscheduled.append(_unscheduled_entry(by_id[place_id], r["code"]))
             listed.add(place_id)
     for place_id in selected_place_ids or []:
         if place_id in by_id and place_id not in scheduled and place_id not in listed:
@@ -530,6 +698,15 @@ def plan_trip(
     for place in closed:
         unscheduled.append(_unscheduled_entry(place, "closed_all_trip"))
 
+    meta.update(
+        {
+            "model": os.getenv("OPENAI_PLANNER_MODEL", DEFAULT_MODEL) if llm is openai_llm else "custom",
+            "stops": len(scheduled),
+            "rejected_final": len(rejected),
+            "latency_ms": round((clock.perf_counter() - started) * 1000),
+        }
+    )
+
     return {
         "plan": plan,
         "planning_dates": list(plan),
@@ -538,7 +715,8 @@ def plan_trip(
         "unscheduled_places": unscheduled,
         "planner_used": "ai",
         "ai_summary": ai_plan.get("summary", ""),
-        "ai_rejected_stops": [{"place_id": pid, "reason_code": code} for pid, code in rejected.items()],
+        "ai_rejected_stops": [{"place_id": pid, "reason_code": r["code"]} for pid, r in rejected.items()],
+        "ai_meta": meta,
         "notes": [
             "الخطة من إعداد الذكاء الاصطناعي، باستخدام أماكن قاعدة بيانات رِحال فقط.",
             "تم التحقق من كل محطة: وجودها في قاعدة البيانات، وساعات العمل، ووقت التنقل الفعلي.",

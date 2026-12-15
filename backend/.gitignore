@@ -4,3 +4,4 @@ firebase_key.json
 # Tests
 .pytest_cache/
 __pycache__/
+evals/results/

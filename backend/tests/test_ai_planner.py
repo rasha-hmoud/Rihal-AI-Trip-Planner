@@ -37,6 +37,16 @@ def no_routing_api(monkeypatch):
     monkeypatch.setattr("rahhal_rules_dynamic.build_route_cache", unavailable)
 
 
+@pytest.fixture(autouse=True)
+def no_embedding_api(monkeypatch):
+    """Without a stand-in embedder, retrieval ranks by interest only (no OpenAI calls)."""
+
+    def unavailable(_texts):
+        raise RuntimeError("embeddings API not available in tests")
+
+    monkeypatch.setattr("llm.place_retrieval.openai_embed", unavailable)
+
+
 def fake_llm(plan):
     calls = []
 

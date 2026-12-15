@@ -178,6 +178,10 @@ class PlannerRequest(BaseModel):
 
     language: Literal["ar", "en", "tr", "ur"] = "ar"
 
+    # Optional free-text wish, e.g. "a quiet family evening with nature and local food".
+    # Used for semantic search over the places and passed to the model.
+    request_text: str = Field(default="", max_length=500)
+
 
 class DiscoverNowRequest(BaseModel):
 
@@ -374,6 +378,7 @@ def create_plan(request: PlannerRequest):
             selected_place_ids=request.selected_place_ids or None,
             transport_mode=request.transport_mode,
             language=request.language,
+            request_text=request.request_text,
             mode=request.planner_mode,
         )
 
@@ -413,6 +418,7 @@ def create_plan(request: PlannerRequest):
             "planner_used": planner_result.get("planner_used", "rules"),
             "ai_summary": planner_result.get("ai_summary", ""),
             "ai_fallback_reason": planner_result.get("ai_fallback_reason"),
+            "ai_meta": planner_result.get("ai_meta"),
         }
 
     except HTTPException:

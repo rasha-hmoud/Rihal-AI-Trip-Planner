@@ -1,0 +1,50 @@
+[
+  {
+    "name": "religious_two_days",
+    "interests": ["أماكن دينية"],
+    "start": "2027-01-10T09:00:00",
+    "end": "2027-01-12T09:00:00"
+  },
+  {
+    "name": "history_with_must_visits",
+    "interests": ["مواقع تاريخية", "تراث وثقافة"],
+    "selected_place_ids": ["P02", "P15"],
+    "start": "2027-01-10T09:00:00",
+    "end": "2027-01-12T09:00:00"
+  },
+  {
+    "name": "family_nature_evening",
+    "interests": ["طبيعة"],
+    "preferred_time": "evening",
+    "request_text": "رحلة عائلية مسائية، نحب الطبيعة والمزارع والأماكن المفتوحة",
+    "start": "2027-01-11T09:00:00",
+    "end": "2027-01-13T09:00:00"
+  },
+  {
+    "name": "friday_closures",
+    "interests": ["الكل"],
+    "start": "2027-01-15T09:00:00",
+    "end": "2027-01-16T09:00:00"
+  },
+  {
+    "name": "mosques_then_coffee",
+    "interests": ["أماكن دينية"],
+    "request_text": "أبغى أزور المساجد التاريخية وبعدها أجلس في مقهى هادئ",
+    "start": "2027-01-10T09:00:00",
+    "end": "2027-01-11T09:00:00"
+  },
+  {
+    "name": "shopping_on_foot",
+    "interests": ["تسوق"],
+    "transport_mode": "walking",
+    "start": "2027-01-12T09:00:00",
+    "end": "2027-01-13T09:00:00"
+  },
+  {
+    "name": "late_arrival_many_must_visits",
+    "interests": ["الكل"],
+    "selected_place_ids": ["P22", "P13", "P09", "P02", "P21"],
+    "start": "2027-01-10T15:00:00",
+    "end": "2027-01-11T09:00:00"
+  }
+]
