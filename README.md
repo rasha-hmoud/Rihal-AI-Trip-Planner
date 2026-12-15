@@ -1,10 +1,20 @@
+![Rihal](docs/images/rihal_banner.jpg)
+
 # Rihal (رِحال): AI Trip Planner for Al-Madinah Al-Munawwarah
 
 Rihal is a mobile tourism app for visitors to Madinah. An LLM builds each visitor's day-by-day trip from a curated database of local places, retrieved with hybrid semantic search, and every stop it proposes is checked against real opening hours and travel times before the visitor sees it.
 
 Flutter app in Arabic, English, Turkish and Urdu · FastAPI backend · Firebase Firestore · OpenAI
 
-**Web demo:** [rihal-fc413.web.app](https://rihal-fc413.web.app)
+## The idea
+
+Visitors to Madinah struggle to choose places that match their interests and to order them around where they stay, opening hours, visit times and the distance between sites. Rihal plans that for them before and during the trip.
+
+![Problem and target visitor](docs/images/problem.jpg)
+
+![Rihal features: interactive map, smart planning, route optimization, shaded route, instant discovery](docs/images/product_features.jpg)
+
+![Why visitors choose Rihal](docs/images/value_proposition.jpg)
 
 ## AI architecture
 
@@ -142,6 +152,7 @@ backend/
 ├── places_excel.py             reads the workbook into Firestore records
 └── import_places.py            uploads the places to Firestore
 lib/                            Flutter app
+docs/images/                    concept images
 ```
 
 ## Running the backend
