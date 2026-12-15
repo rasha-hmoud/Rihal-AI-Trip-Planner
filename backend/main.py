@@ -37,12 +37,16 @@ from pydantic import (
 
 from rahhal_rules_dynamic import (
     load_places_from_firestore,
-    recommend_and_plan,
 )
 
 
 from llm.plan_explainer import (
     explain_plan,
+)
+
+
+from llm.ai_planner import (
+    plan_trip,
 )
 
 
@@ -167,6 +171,12 @@ class PlannerRequest(BaseModel):
     preferred_time: str = "any"
 
     transport_mode: str = "auto"
+
+    # "ai": the model builds the trip from the places database (default).
+    # "rules": the rule-based planner builds it.
+    planner_mode: Literal["ai", "rules"] = "ai"
+
+    language: Literal["ar", "en", "tr", "ur"] = "ar"
 
 
 class DiscoverNowRequest(BaseModel):
@@ -354,21 +364,17 @@ def create_plan(request: PlannerRequest):
 
         # ----------------------------------------------------
 
-        planner_result = recommend_and_plan(
+        planner_result = plan_trip(
             places=places,
-            user_preferences=(request.interests),
-            preferred_time=(request.preferred_time),
-            arrival_dt=(request.start_datetime),
-            departure_dt=(request.end_datetime),
-            lodging_coordinates=(user_coordinates),
-            selected_place_ids=(
-                request.selected_place_ids if request.selected_place_ids else None
-            ),
-            visited_place_ids=[],
-            weather_by_date={},
-            max_travel_distance_km=None,
-            max_places_per_day=None,
-            transport_mode=(request.transport_mode),
+            user_preferences=request.interests,
+            preferred_time=request.preferred_time,
+            arrival_dt=request.start_datetime,
+            departure_dt=request.end_datetime,
+            lodging_coordinates=user_coordinates,
+            selected_place_ids=request.selected_place_ids or None,
+            transport_mode=request.transport_mode,
+            language=request.language,
+            mode=request.planner_mode,
         )
 
         # ----------------------------------------------------
@@ -385,7 +391,7 @@ def create_plan(request: PlannerRequest):
 
             # A narrative outage must not discard an otherwise valid schedule.
 
-            explanation = ""
+            explanation = planner_result.get("ai_summary", "")
 
         # ----------------------------------------------------
 
@@ -404,6 +410,9 @@ def create_plan(request: PlannerRequest):
             "scheduled_place_ids": planner_result.get("scheduled_place_ids", []),
             "unscheduled_places": planner_result.get("unscheduled_places", []),
             "notes": planner_result.get("notes", []),
+            "planner_used": planner_result.get("planner_used", "rules"),
+            "ai_summary": planner_result.get("ai_summary", ""),
+            "ai_fallback_reason": planner_result.get("ai_fallback_reason"),
         }
 
     except HTTPException:
