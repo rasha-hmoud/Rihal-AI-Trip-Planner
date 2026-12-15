@@ -1,11 +1,11 @@
 {
-    "name": "rihal",
-    "short_name": "rihal",
+    "name": "Rihal · AI Trip Planner for Madinah",
+    "short_name": "Rihal",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "AI trip planner for Al-Madinah Al-Munawwarah.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

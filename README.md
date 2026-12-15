@@ -4,6 +4,8 @@ Rihal is a mobile tourism app for visitors to Madinah. An LLM builds each visito
 
 Flutter app in Arabic, English, Turkish and Urdu · FastAPI backend · Firebase Firestore · OpenAI
 
+**Web demo:** [rihal-fc413.web.app](https://rihal-fc413.web.app)
+
 ## AI architecture
 
 ```mermaid
