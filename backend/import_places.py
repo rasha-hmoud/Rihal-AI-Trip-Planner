@@ -1,5 +1,5 @@
 """
-Uploads the places workbook (rihal_places_FINAL_v1.xlsx) to the Firestore
+Uploads the places workbook (data/places.xlsx) to the Firestore
 `places` collection.
 
 Run from the backend folder:  python import_places.py
@@ -9,7 +9,7 @@ Needs firebase_key.json in the backend folder.
 import firebase_admin
 from firebase_admin import credentials, firestore
 
-from places_excel import load_places_from_excel
+from places_data import load_places_from_excel
 
 
 def main():

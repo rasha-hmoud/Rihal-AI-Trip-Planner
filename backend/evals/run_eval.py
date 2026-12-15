@@ -5,7 +5,7 @@ Evaluates the trip planner on fixed scenarios and reports plan-quality metrics.
     python evals/run_eval.py --planner rules   # rule-based baseline
     python evals/run_eval.py --planner both    # side by side
 
-Places come from rihal_places_FINAL_v1.xlsx, the same data that is loaded into
+Places come from data/places.xlsx, the same data that is loaded into
 Firestore. Results are printed and saved to evals/results/<planner>.json.
 
 Metrics per scenario
@@ -34,9 +34,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BACKEND = os.path.dirname(HERE)
 sys.path.insert(0, BACKEND)
 
-from llm.ai_planner import plan_trip  # noqa: E402
-from places_excel import load_places_from_excel  # noqa: E402
-from rahhal_rules_dynamic import preference_score  # noqa: E402
+from planner.ai_planner import plan_trip  # noqa: E402
+from places_data import load_places_from_excel  # noqa: E402
+from planner.rules_planner import preference_score  # noqa: E402
 
 LODGING = (24.4672, 39.6111)  # near the Prophet's Mosque
 

@@ -1,9 +1,9 @@
 """
-Reads Rihal's places workbook (rihal_places_FINAL_v1.xlsx) into the same
-records that are stored in the Firestore `places` collection.
+Rihal's places database.
 
-Used by import_places.py (upload to Firestore) and by the tests, so both
-see exactly the same place data.
+The places are curated in data/places.xlsx and uploaded to the Firestore
+`places` collection (import_places.py). The API reads them from Firestore;
+the tests and evaluations read the same records from the workbook.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from datetime import datetime, time
 
 import pandas as pd
 
-DEFAULT_EXCEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rihal_places_FINAL_v1.xlsx")
+DEFAULT_EXCEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "places.xlsx")
 
 
 def clean_value(value):
@@ -95,4 +95,14 @@ def load_places_from_excel(path: str = DEFAULT_EXCEL_PATH) -> list[dict]:
             "opening_hours": _opening_hours(hours_df, place_id),
         }
         places.append({key: value for key, value in data.items() if value is not None})
+    return places
+
+
+def load_places_from_firestore(db) -> list[dict]:
+    """All documents of the Firestore `places` collection."""
+    places = []
+    for doc in db.collection("places").stream():
+        data = doc.to_dict()
+        data.setdefault("place_id", doc.id)
+        places.append(data)
     return places

@@ -33,8 +33,8 @@ from datetime import datetime, time, timedelta
 from typing import Callable
 from zoneinfo import ZoneInfo
 
-from llm.place_retrieval import EmbedFunction, semantic_scores
-from rahhal_rules_dynamic import (
+from planner.retrieval import EmbedFunction, semantic_scores
+from planner.rules_planner import (
     PLANNING_WINDOWS,
     WEEKDAYS_AR,
     build_free_time_gaps,
@@ -49,7 +49,7 @@ from rahhal_rules_dynamic import (
     preference_score,
     recommend_and_plan,
 )
-from services.routing_service import build_route_cache
+from planner.routing import build_route_cache
 
 RIYADH = ZoneInfo("Asia/Riyadh")
 

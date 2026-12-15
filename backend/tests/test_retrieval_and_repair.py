@@ -9,10 +9,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-import llm.ai_planner as ai_planner
-from llm.ai_planner import plan_trip
-from llm.place_retrieval import PlaceIndex
-from places_excel import load_places_from_excel
+import planner.ai_planner as ai_planner
+from planner.ai_planner import plan_trip
+from planner.retrieval import PlaceIndex
+from places_data import load_places_from_excel
 
 LODGING = (24.4672, 39.6111)
 SUNDAY = datetime(2027, 1, 10, 9, 0)
@@ -48,8 +48,8 @@ def offline(monkeypatch):
         raise RuntimeError("not available in tests")
 
     monkeypatch.setattr(ai_planner, "build_route_cache", unavailable)
-    monkeypatch.setattr("rahhal_rules_dynamic.build_route_cache", unavailable)
-    monkeypatch.setattr("llm.place_retrieval.openai_embed", unavailable)
+    monkeypatch.setattr("planner.rules_planner.build_route_cache", unavailable)
+    monkeypatch.setattr("planner.retrieval.openai_embed", unavailable)
 
 
 def scripted_llm(*plans):

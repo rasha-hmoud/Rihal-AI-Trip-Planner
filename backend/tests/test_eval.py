@@ -5,9 +5,9 @@ import os
 
 import pytest
 
-import llm.ai_planner as ai_planner
+import planner.ai_planner as ai_planner
 from evals.run_eval import HERE, run
-from places_excel import load_places_from_excel
+from places_data import load_places_from_excel
 
 
 @pytest.fixture(autouse=True)
@@ -16,7 +16,7 @@ def offline(monkeypatch):
         raise RuntimeError("not available in tests")
 
     monkeypatch.setattr(ai_planner, "build_route_cache", unavailable)
-    monkeypatch.setattr("rahhal_rules_dynamic.build_route_cache", unavailable)
+    monkeypatch.setattr("planner.rules_planner.build_route_cache", unavailable)
 
 
 def first_candidates_llm(instructions, payload, schema):

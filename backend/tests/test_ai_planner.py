@@ -9,10 +9,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-import llm.ai_planner as ai_planner
-from llm.ai_planner import PLAN_SCHEMA, plan_trip
-from places_excel import load_places_from_excel
-from rahhal_rules_dynamic import is_open_for_visit
+import planner.ai_planner as ai_planner
+from planner.ai_planner import PLAN_SCHEMA, plan_trip
+from places_data import load_places_from_excel
+from planner.rules_planner import is_open_for_visit
 
 LODGING = (24.4672, 39.6111)  # near the Prophet's Mosque
 
@@ -34,7 +34,7 @@ def no_routing_api(monkeypatch):
         raise RuntimeError("routing API not available in tests")
 
     monkeypatch.setattr(ai_planner, "build_route_cache", unavailable)
-    monkeypatch.setattr("rahhal_rules_dynamic.build_route_cache", unavailable)
+    monkeypatch.setattr("planner.rules_planner.build_route_cache", unavailable)
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +44,7 @@ def no_embedding_api(monkeypatch):
     def unavailable(_texts):
         raise RuntimeError("embeddings API not available in tests")
 
-    monkeypatch.setattr("llm.place_retrieval.openai_embed", unavailable)
+    monkeypatch.setattr("planner.retrieval.openai_embed", unavailable)
 
 
 def fake_llm(plan):
