@@ -19,6 +19,7 @@ from typing import Literal
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from places_data import load_places_from_excel, load_places_from_firestore
@@ -90,6 +91,9 @@ class PlannerRequest(BaseModel):
 # ------------------------------------------------------------
 # Endpoints
 # ------------------------------------------------------------
+
+
+app.mount("/static", StaticFiles(directory=os.path.join(HERE, "web", "static")), name="static")
 
 
 @app.get("/", include_in_schema=False)

@@ -1,510 +1,447 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rihal · AI trip planner for Madinah</title>
+<title>رحال | Rihal</title>
+<meta name="description" content="Rihal: an AI trip planner for Madinah that plans only with real places and checks every stop.">
+<meta name="theme-color" content="#E6D5C6">
+<link rel="icon" href="/static/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-  :root {
-    --paper: #eef1ec;
-    --panel: #f8faf7;
-    --ink: #233024;
-    --ink-soft: #55625a;
-    --sage: #6e8079;
-    --sage-deep: #56675f;
-    --olive: #45563b;
-    --olive-dark: #36452e;
-    --sand: #d6bf94;
-    --sand-soft: #f1e8d6;
-    --line: #d5ddd5;
-    --error: #9e3b2a;
-    --radius-s: 6px;
-    --radius-m: 12px;
-    font-family: "IBM Plex Sans Arabic", system-ui, sans-serif;
-    color: var(--ink);
-    background: var(--paper);
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-size: 15px; line-height: 1.55; }
-  button, input, select, textarea { font: inherit; color: inherit; }
-  :focus-visible { outline: 3px solid var(--sand); outline-offset: 2px; }
-
-  /* ---------- header ---------- */
-  .masthead {
-    background: var(--sage-deep);
-    color: #f6f3ea;
-    padding: 18px clamp(16px, 4vw, 40px);
-    display: flex;
-    align-items: baseline;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-  .wordmark {
-    font-family: "Aref Ruqaa", serif;
-    font-size: 44px;
-    line-height: 1;
-    color: var(--sand);
-  }
-  .masthead p { margin: 0; font-size: 16px; color: #f2efe6; max-width: 60ch; }
-
-  /* ---------- layout ---------- */
-  .layout {
-    display: grid;
-    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
-    gap: 28px;
-    padding: 28px clamp(16px, 4vw, 40px) 48px;
-    align-items: start;
-  }
-  @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-
-  /* ---------- form ---------- */
-  form {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-m);
-    padding: 20px;
-    position: sticky;
-    top: 16px;
-  }
-  @media (max-width: 860px) { form { position: static; } }
-  form h2 { margin: 0 0 14px; font-size: 20px; font-weight: 600; }
-  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
-  legend, .field > span { display: block; font-weight: 500; margin-bottom: 6px; font-size: 14px; }
-  .field { display: block; margin-bottom: 14px; }
-  .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  input[type="datetime-local"], input[type="date"], select, textarea {
-    width: 100%;
-    min-width: 0;
-    background: #fff;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-s);
-    padding: 8px 10px;
-  }
-  textarea { min-height: 72px; resize: vertical; }
-  .hint { font-size: 13px; color: var(--ink-soft); margin: 4px 0 0; }
-
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip input { position: absolute; opacity: 0; pointer-events: none; }
-  .chip span {
-    display: inline-block;
-    padding: 5px 12px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: #fff;
-    cursor: pointer;
-    font-size: 14px;
-  }
-  .chip input:checked + span { background: var(--olive); border-color: var(--olive); color: #fff; }
-  .chip input:focus-visible + span { outline: 3px solid var(--sand); outline-offset: 2px; }
-
-  .toggle { display: inline-flex; border: 1px solid var(--olive); border-radius: var(--radius-s); overflow: hidden; }
-  .toggle label { cursor: pointer; }
-  .toggle input { position: absolute; opacity: 0; pointer-events: none; }
-  .toggle span { display: block; padding: 6px 14px; font-size: 14px; }
-  .toggle input:checked + span { background: var(--olive); color: #fff; }
-  .toggle input:focus-visible + span { outline: 3px solid var(--sand); outline-offset: -3px; }
-
-  details.places { border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }
-  details.places summary { padding: 8px 10px; cursor: pointer; font-size: 14px; }
-  .place-list { max-height: 220px; overflow: auto; padding: 4px 10px 10px; }
-  .place-list label { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 14px; }
-  .place-list small { color: var(--ink-soft); }
-
-  .submit {
-    width: 100%;
-    margin-top: 6px;
-    padding: 11px;
-    border: 0;
-    border-radius: var(--radius-s);
-    background: var(--olive);
-    color: #fff;
-    font-weight: 600;
-    font-size: 16px;
-    cursor: pointer;
-  }
-  .submit:hover { background: var(--olive-dark); }
-  .submit[disabled] { opacity: .7; cursor: progress; }
-
-  /* ---------- results ---------- */
-  .results { min-width: 0; }
-  #map {
-    height: 340px;
-    border-radius: var(--radius-m);
-    border: 1px solid var(--line);
-    background: var(--line);
-  }
-  .status { margin: 18px 0 0; color: var(--ink-soft); }
-  .status.error { color: var(--error); font-weight: 500; }
-
-  .summary {
-    margin: 22px 0 6px;
-    font-size: 18px;
-    line-height: 1.6;
-    max-width: 70ch;
-  }
-  .badge {
-    display: inline-block;
-    font-size: 13px;
-    padding: 2px 10px;
-    border-radius: 999px;
-    background: var(--sand-soft);
-    border: 1px solid var(--sand);
-    margin-bottom: 8px;
-  }
-
-  /* pipeline: how the plan was made */
-  .pipeline {
-    list-style: none;
-    margin: 20px 0 8px;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-m);
-    overflow: hidden;
-    background: var(--panel);
-  }
-  @media (max-width: 640px) { .pipeline { grid-template-columns: 1fr 1fr; } }
-  .pipeline li { padding: 12px 14px; border-inline-end: 1px solid var(--line); }
-  .pipeline li:last-child { border-inline-end: 0; }
-  .pipeline b { display: block; font-size: 14px; }
-  .pipeline span { font-size: 13px; color: var(--ink-soft); }
-  .pipeline .num { color: var(--olive); font-weight: 600; margin-inline-end: 4px; }
-
-  /* itinerary */
-  .day { margin-top: 26px; }
-  .day h3 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
-  .day h3 small { font-weight: 400; color: var(--ink-soft); margin-inline-start: 8px; }
-  .stops { list-style: none; margin: 0; padding: 0; position: relative; }
-  .stops::before {
-    content: "";
-    position: absolute;
-    inset-block: 14px 14px;
-    inset-inline-start: 13px;
-    width: 2px;
-    background: var(--sand);
-  }
-  .stop { position: relative; padding-block-end: 18px; padding-inline-start: 44px; }
-  .marker {
-    position: absolute;
-    inset-inline-start: 0;
-    top: 0;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--olive);
-    color: #fff;
-    font-size: 13px;
-    font-weight: 600;
-    display: grid;
-    place-items: center;
-    border: 3px solid var(--paper);
-  }
-  .travel { font-size: 13px; color: var(--ink-soft); margin: 0 0 2px; }
-  .stop h4 { margin: 0; font-size: 16px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-  .stop .time { font-variant-numeric: tabular-nums; color: var(--olive); font-weight: 500; }
-  .stop .reason { margin: 4px 0 0; max-width: 65ch; }
-
-  .skipped { margin-top: 26px; }
-  .skipped h3 { font-size: 16px; margin: 0 0 6px; }
-  .skipped ul { margin: 0; padding-inline-start: 18px; }
-  .skipped li { margin-bottom: 4px; }
-
-  .empty {
-    margin-top: 22px;
-    padding: 18px;
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-m);
-    color: var(--ink-soft);
-    max-width: 60ch;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal { animation: rise .35s ease-out both; }
-    @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  }
+/* Rihal's original app identity: sand ground, deep green, cream cards, brown accents */
+:root{--bg:#E6D5C6;--green:#30452D;--deep:#263D30;--brown:#745B47;--sub:#806E60;--line:#D9C6B3;--soft:#EAF0E7;--off:#81927B;--card:#F8F3EC;--field:#FFFBF6;--cardb:#E5D8CA;--muted:#554A41;--r:22px}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--deep);font:15px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.card{background:var(--card);border:1px solid var(--cardb);border-radius:var(--r);box-shadow:0 6px 18px rgba(116,91,71,.10);padding:16px}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<header class="masthead">
-  <span class="wordmark" lang="ar">رِحال</span>
-  <p>An AI trip planner for Madinah. It plans only with places from Rihal's database and checks every stop against opening hours and travel time.</p>
+
+<style>
+.top{position:relative;overflow:hidden;padding:18px 18px 26px;text-align:center;background:linear-gradient(180deg,rgba(230,213,198,.0),var(--bg)),url(/static/dunes.jpg) center 70%/cover}
+.top::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(230,213,198,.35),var(--bg) 92%);pointer-events:none}
+.top>*{position:relative;z-index:1}
+.lang{position:absolute;top:14px;inset-inline-end:16px;display:flex;background:var(--field);border:1px solid var(--cardb);border-radius:999px;padding:3px;z-index:2}
+.lang button{border:0;background:none;border-radius:999px;padding:6px 12px;min-height:34px;cursor:pointer;color:var(--sub);font-weight:600;font-size:13px}
+.lang button[aria-pressed=true]{background:var(--green);color:#fff}
+.logo{width:150px;height:auto;margin:22px auto 0;display:block;filter:drop-shadow(0 6px 12px rgba(116,91,71,.18))}
+.top h1{margin:4px 0 4px;font-size:clamp(24px,4vw,30px);line-height:1.3;font-weight:700}
+.top p{margin:0 auto;max-width:46ch;color:var(--sub);font-size:14.5px}
+</style>
+<header class="top">
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="ar" aria-pressed="true">عربي</button>
+    <button type="button" data-lang="en" aria-pressed="false">EN</button>
+  </div>
+  <img class="logo" src="/static/logo.png" alt="Rihal" width="420" height="252">
+  <h1 data-t="title"></h1>
+  <p data-t="tagline"></p>
 </header>
 
+<style>
+.layout{max-width:1180px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px;grid-template-columns:minmax(0,430px) minmax(0,1fr);align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
+form{display:grid;gap:14px}
+.head{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
+.head .dot{width:39px;height:39px;border-radius:50%;background:var(--field);display:grid;place-items:center;color:var(--green);flex:none}
+.head b{display:block;font-size:16.5px;line-height:1.35}
+.head small{display:block;color:var(--sub);font-size:12.5px;line-height:1.45}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lab{display:block;color:var(--sub);font-size:12.5px;font-weight:600;margin:0 3px 5px}
+.fld{display:flex;align-items:center;gap:6px;height:49px;padding:0 10px;background:var(--field);border:1px solid var(--cardb);border-radius:13px;color:var(--brown)}
+.fld input{border:0;background:none;outline:0;width:100%;height:100%;color:var(--deep);font-weight:600;font-size:13.5px}
+.fld:focus-within{border-color:var(--green)}
+.badge{display:flex;align-items:center;gap:9px;margin-top:10px;padding:9px 12px;background:var(--field);border-radius:13px;color:var(--deep);font-weight:700;font-size:13px}
+.badge .ico{color:var(--green)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:7px 13px;border-radius:999px;border:1px solid var(--cardb);background:var(--field);color:var(--muted);cursor:pointer;font-size:13.5px;font-weight:600;transition:background .2s,color .2s,border-color .2s}
+.chip .ico{width:17px;height:17px;color:var(--brown)}
+.chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.chip[aria-pressed=true] .ico{color:#E8D9B5}
+textarea{width:100%;min-height:92px;resize:vertical;padding:12px;background:var(--field);border:1px solid var(--cardb);border-radius:13px;outline:0;color:var(--deep);font-size:14px;line-height:1.6}
+textarea:focus{border-color:var(--green)}
+.note{color:var(--sub);font-size:12.5px;margin:6px 3px 0}
+.strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;margin:0 -4px}
+.pl{flex:none;width:126px;scroll-snap-align:start;border:1px solid var(--cardb);border-radius:16px;background:var(--field);padding:0;cursor:pointer;text-align:start;overflow:hidden;position:relative;transition:border-color .2s,box-shadow .2s}
+.pl img,.pl .ph{display:block;width:100%;height:84px;object-fit:cover;background:linear-gradient(135deg,#d9c6b3,#bfa68c)}
+.pl span{display:block;padding:7px 9px 9px;font-size:12.5px;font-weight:600;line-height:1.35;color:var(--deep);min-height:46px}
+.pl .tick{position:absolute;top:7px;inset-inline-end:7px;width:24px;height:24px;border-radius:50%;background:rgba(255,251,246,.9);display:grid;place-items:center;color:transparent;border:1px solid var(--cardb)}
+.pl[aria-pressed=true]{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
+.pl[aria-pressed=true] .tick{background:var(--green);color:#fff;border-color:var(--green)}
+.pl .tick .ico{width:14px;height:14px;stroke-width:2.6}
+.seg{display:flex;background:var(--field);border:1px solid var(--cardb);border-radius:13px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;border-radius:10px;min-height:40px;font-size:13px;font-weight:600;color:var(--sub);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--green);color:#fff}
+.opt+.opt{margin-top:12px}
+.go{height:52px;border:0;border-radius:16px;background:var(--green);color:#fff;font-size:17px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 8px 18px rgba(48,69,45,.25)}
+.go:disabled{background:var(--off);cursor:progress}
+.go .ico{width:20px;height:20px}
+.err{color:#9b3b2a;font-size:13.5px;margin:0;min-height:0}
+</style>
 <main class="layout">
-  <form id="trip-form" novalidate>
-    <h2>Your trip</h2>
-
-    <label class="field"><span>Arrival</span><input type="datetime-local" id="start" required></label>
-    <label class="field"><span>Departure day</span><input type="date" id="end" required></label>
-    <p class="hint" style="margin:-8px 0 14px">Visits are planned up to the day before departure.</p>
-
-    <fieldset>
-      <legend>Interests</legend>
-      <div class="chips" id="interests"></div>
-    </fieldset>
-
-    <label class="field">
-      <span>Anything else?</span>
-      <textarea id="wish" maxlength="500" placeholder="e.g. historic mosques in the morning, then a quiet cafe"></textarea>
-      <p class="hint">Written in your own words. It is matched against the place descriptions.</p>
-    </label>
-
-    <fieldset>
-      <legend>Places you want to visit</legend>
-      <details class="places">
-        <summary id="places-summary">Choose places (optional)</summary>
-        <div class="place-list" id="place-list"><p class="hint">Loading places…</p></div>
-      </details>
-    </fieldset>
-
-    <div class="row">
-      <label class="field"><span>Time of day</span>
-        <select id="time">
-          <option value="any">All day</option>
-          <option value="morning">Morning</option>
-          <option value="evening">Evening</option>
-        </select>
-      </label>
-      <label class="field"><span>Getting around</span>
-        <select id="transport">
-          <option value="auto">Best option</option>
-          <option value="walking">Walking</option>
-          <option value="driving">Driving</option>
-        </select>
-      </label>
+<form id="trip" novalidate>
+  <section class="card">
+    <div class="head"><span class="dot"><svg class="ico"><use href="#i-cal"/></svg></span><div><b data-t="when"></b><small data-t="whenSub"></small></div></div>
+    <div class="two">
+      <div><span class="lab" data-t="arrival"></span><label class="fld"><svg class="ico"><use href="#i-cal"/></svg><input type="datetime-local" id="start" required></label></div>
+      <div><span class="lab" data-t="departure"></span><label class="fld"><svg class="ico"><use href="#i-cal"/></svg><input type="date" id="end" required></label></div>
     </div>
-
-    <div class="row">
-      <label class="field"><span>Plan language</span>
-        <select id="language">
-          <option value="ar">العربية</option>
-          <option value="en">English</option>
-        </select>
-      </label>
-      <fieldset>
-        <legend>Planner</legend>
-        <div class="toggle" role="radiogroup">
-          <label><input type="radio" name="planner" value="ai" checked><span>AI</span></label>
-          <label><input type="radio" name="planner" value="rules"><span>Rules</span></label>
-        </div>
-      </fieldset>
-    </div>
-
-    <p class="hint" style="margin:0 0 10px">Starting point: click the map to move it.</p>
-    <button class="submit" type="submit" id="submit">Plan my trip</button>
-  </form>
-
-  <section class="results" aria-live="polite">
-    <div id="map" role="region" aria-label="Map of the trip"></div>
-    <p class="status" id="status"></p>
-    <div id="output">
-      <div class="empty">Fill in your trip and press <strong>Plan my trip</strong>. The plan appears here, day by day, with the reason for each stop and how the AI built it.</div>
-    </div>
+    <div class="badge"><svg class="ico"><use href="#i-check-cal"/></svg><span id="days"></span></div>
   </section>
+
+  <section class="card">
+    <div class="head"><span class="dot"><svg class="ico"><use href="#i-heart"/></svg></span><div><b data-t="interests"></b><small data-t="interestsSub"></small></div></div>
+    <div class="chips" id="interests"></div>
+  </section>
+
+  <section class="card">
+    <div class="head"><span class="dot"><svg class="ico"><use href="#i-spark"/></svg></span><div><b data-t="wish"></b><small data-t="wishSub"></small></div></div>
+    <textarea id="wish" maxlength="500"></textarea>
+  </section>
+
+  <section class="card">
+    <div class="head"><span class="dot"><svg class="ico"><use href="#i-pin"/></svg></span><div><b data-t="must"></b><small data-t="mustSub"></small></div></div>
+    <div class="strip" id="places"></div>
+  </section>
+
+  <section class="card">
+    <div class="head"><span class="dot"><svg class="ico"><use href="#i-sliders"/></svg></span><div><b data-t="prefs"></b><small data-t="prefsSub"></small></div></div>
+    <div class="opt"><span class="lab" data-t="timeOfDay"></span><div class="seg" id="time" data-k="time"></div></div>
+    <div class="opt"><span class="lab" data-t="transport"></span><div class="seg" id="transport" data-k="transport"></div></div>
+    <div class="opt"><span class="lab" data-t="planner"></span><div class="seg" id="planner" data-k="planner"></div></div>
+  </section>
+
+  <p class="err" id="err" role="alert"></p>
+  <button class="go" type="submit" id="go"><svg class="ico"><use href="#i-spark"/></svg><span data-t="go"></span></button>
+</form>
+
+<style>
+.res{display:grid;gap:14px}
+.mapc{padding:8px}
+#map{height:300px;border-radius:16px;background:repeating-linear-gradient(45deg,#efe4d8 0 14px,#eadccd 14px 28px);z-index:0}
+#map .leaflet-tile-pane{filter:sepia(.25) saturate(.85)}
+.maphint{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:12.5px;margin:8px 8px 2px}
+.maphint .ico{width:16px;height:16px;color:var(--brown)}
+.empty{text-align:center;padding:26px 18px;color:var(--sub)}
+.empty .big{width:58px;height:58px;margin:0 auto 10px;border-radius:50%;background:var(--field);display:grid;place-items:center;color:var(--green)}
+.empty b{display:block;color:var(--deep);font-size:17px;margin-bottom:4px}
+.sum{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.sum h2{margin:0;font-size:20px;line-height:1.35}
+.sum p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.tag{flex:none;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:var(--soft);color:var(--green);font-size:12.5px;font-weight:700;white-space:nowrap}
+.tag .ico{width:15px;height:15px}
+.stats{display:flex;gap:10px;margin-top:12px}
+.stats div{flex:1;background:var(--field);border-radius:13px;padding:8px 10px}
+.stats b{display:block;font-size:20px;line-height:1.2}
+.stats span{color:var(--sub);font-size:12px}
+.pipe{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:520px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pipe li{background:var(--field);border:1px solid var(--cardb);border-radius:14px;padding:10px;opacity:.45;transition:opacity .4s,border-color .4s,transform .4s;transform:translateY(4px)}
+.pipe li.on{opacity:1;border-color:#b9c7b2;transform:none}
+.pipe .n{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13.5px}
+.pipe .n i{width:24px;height:24px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-style:normal;font-size:12px}
+.pipe p{margin:5px 0 0;color:var(--sub);font-size:12px;line-height:1.45}
+.pipe.wait li{animation:pulse 1.2s ease-in-out infinite;opacity:.55}
+.pipe.wait li:nth-child(2){animation-delay:.2s}.pipe.wait li:nth-child(3){animation-delay:.4s}.pipe.wait li:nth-child(4){animation-delay:.6s}
+@keyframes pulse{50%{opacity:1}}
+.day h3{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 12px;font-size:17px}
+.day h3 small{color:var(--sub);font-weight:500;font-size:13px}
+.stops{list-style:none;margin:0;padding:0;position:relative}
+.stop{position:relative;display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding-bottom:16px}
+.stop:not(:last-child)::after{content:"";position:absolute;inset-inline-start:37px;top:80px;bottom:4px;border-inline-start:2px dashed var(--line)}
+.thumb{position:relative;width:76px;height:76px;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#d9c6b3,#bfa68c)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb i{position:absolute;top:5px;inset-inline-start:5px;width:22px;height:22px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;box-shadow:0 0 0 2px var(--field)}
+.stop h4{margin:0;font-size:15px;line-height:1.4}
+.time{display:inline-block;direction:ltr;color:var(--green);font-weight:700;font-size:13px}
+.move{display:inline-flex;align-items:center;gap:5px;color:var(--sub);font-size:12px;margin-inline-start:8px}
+.move .ico{width:14px;height:14px}
+.why{margin:4px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55}
+.skip ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.skip li{background:var(--field);border-radius:12px;padding:9px 12px;font-size:13.5px}
+.skip li b{display:block}
+.skip li span{color:var(--sub)}
+.reveal{animation:up .5s both}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+.mk{width:28px;height:28px;border-radius:50%;background:var(--green);color:#fff;display:grid;place-items:center;font:700 12px/1 "IBM Plex Sans Arabic",sans-serif;border:2px solid #FFFBF6;box-shadow:0 3px 8px rgba(0,0,0,.25)}
+.mk.alt{background:var(--brown)}
+.mk.home{background:#E8D9B5;color:var(--deep)}
+</style>
+<section class="res" id="results" aria-live="polite">
+  <div class="card mapc">
+    <div id="map" role="region" aria-label="Map"></div>
+    <p class="maphint"><svg class="ico"><use href="#i-pin"/></svg><span data-t="startHint"></span></p>
+  </div>
+  <div id="out">
+    <div class="card empty"><div class="big"><svg class="ico" style="width:28px;height:28px"><use href="#i-route"/></svg></div><b data-t="emptyTitle"></b><span data-t="emptyText"></span></div>
+  </div>
+</section>
 </main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+  <symbol id="i-check-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M9 15.5l2 2 4-4"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9Z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7Z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M10 21l2-6 3 3v3M9 11l3-3 3 3 3 1M12 8l-1 7"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M5 16v3M19 16v3M3 16h18v-4l-2-5H5l-2 5Z"/><circle cx="7.5" cy="13" r="1"/><circle cx="16.5" cy="13" r="1"/></symbol>
+  <symbol id="i-mosque" viewBox="0 0 24 24"><path d="M4 21V11M20 21V11M3 11h2M19 11h2M7 21v-6a5 5 0 0 1 10 0v6M12 6V3M4 8l0-2M20 8V6M3 21h18"/></symbol>
+  <symbol id="i-columns" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5M5 9v10M9.5 9v10M14.5 9v10M19 9v10M3 21h18"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2s-1-2 0-3 2 0 3.5 0A3.5 3.5 0 0 0 21 12.5 9 9 0 0 0 12 3Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-mountain" viewBox="0 0 24 24"><path d="M3 20l6-11 4 6 2-3 6 8Z"/></symbol>
+  <symbol id="i-party" viewBox="0 0 24 24"><path d="M4 20l4-12 8 8Z"/><path d="M14 4v2M18 8h2M17 5l1-1M12 9c1-2 3-3 5-3"/></symbol>
+</svg>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
+{
+const T = {
+  ar: {
+    title: "خطّط رحلتك إلى المدينة المنورة", tagline: "رحّال يبني خطتك بالذكاء الاصطناعي من أماكن حقيقية في قاعدة بياناته، ثم يتحقق من كل محطة: أوقات العمل والمسافة ووقت التنقل.",
+    when: "موعد الرحلة", whenSub: "تُخطَّط الزيارات حتى اليوم الذي يسبق المغادرة", arrival: "تاريخ الوصول", departure: "تاريخ المغادرة",
+    days: n => n > 0 ? `رحلتك ${n} ${n === 1 ? "يوم" : n === 2 ? "يومان" : n <= 10 ? "أيام" : "يومًا"} للزيارات` : "اختر تاريخ مغادرة بعد الوصول",
+    interests: "اهتماماتك", interestsSub: "اختر ما يناسبك، ويمكنك اختيار أكثر من اهتمام",
+    wish: "ماذا تريد من رحلتك؟", wishSub: "اكتب بكلماتك، ويطابقه رحّال مع وصف الأماكن", wishPh: "مثال: مساجد تاريخية في الصباح، ثم مقهى هادئ",
+    must: "أماكن تريد زيارتها", mustSub: "اختيارية. إذا اخترت أماكن، تُبنى الخطة منها فقط",
+    prefs: "تفضيلاتك", prefsSub: "وقت الزيارات وطريقة التنقل", timeOfDay: "وقت الزيارات", transport: "التنقل", planner: "طريقة التخطيط",
+    time: [["any","طوال اليوم"],["morning","الصباح"],["evening","المساء"]],
+    transportOpts: [["auto","الأنسب"],["walking","مشيًا"],["driving","بالسيارة"]],
+    plannerOpts: [["ai","الذكاء الاصطناعي"],["rules","القواعد"]],
+    go: "رتّب رحلتي", going: "جاري إنشاء الخطة…", again: "أعد ترتيب رحلتي",
+    startHint: "نقطة البداية عند المسجد النبوي، اضغط على الخريطة لتغييرها",
+    emptyTitle: "خطتك ستظهر هنا", emptyText: "اختر موعد رحلتك واهتماماتك ثم اضغط «رتّب رحلتي».",
+    planTitle: "رحلتي إلى المدينة المنورة", byAI: "بالذكاء الاصطناعي", byRules: "بالقواعد", fallback: " (المخطط الذكي غير متاح)",
+    places: "عدد الأماكن", daysLbl: "عدد الأيام", skippedLbl: "خارج الخطة",
+    steps: ["البحث", "التوليد", "التحقق", "الإصلاح"],
+    stepText: m => [
+      `${m.candidates ?? "–"} مكانًا مطابقًا (${m.retrieval === "hybrid" ? "دلالي + اهتمامات" : "اهتمامات"})`,
+      `${m.llm_calls} ${m.llm_calls === 1 ? "استدعاء" : "استدعاءات"} للنموذج`,
+      m.rejected_first_pass ? `رُفضت ${m.rejected_first_pass} محطة في الخطة الأولى` : "كل المحطات اجتازت التحقق",
+      m.repair_rounds ? `${m.repair_rounds} جولة، وبقي ${m.rejected_final}` : "لم يحتج إصلاحًا"],
+    waitSteps: ["يبحث في الأماكن", "يكتب الخطة", "يتحقق من كل محطة", "يصلح الأخطاء"],
+    day: n => `اليوم ${n}`, walk: "مشيًا", drive: "بالسيارة", move: "تنقل", min: "د", km: "كم",
+    noPlan: "لا توجد زيارات تناسب هذه التواريخ والاختيارات. جرّب أيامًا أكثر أو وقتًا آخر أو أماكن أقل.",
+    failed: "تعذّر إنشاء الخطة: ", badDates: "اختر تاريخ مغادرة بعد تاريخ الوصول.", noPlaces: "تعذّر تحميل الأماكن.",
+    home: "البداية"
+  },
+  en: {
+    title: "Plan your trip to Madinah", tagline: "Rihal builds your plan with AI from real places in its database, then checks every stop: opening hours, distance and travel time.",
+    when: "Trip dates", whenSub: "Visits are planned up to the day before departure", arrival: "Arrival", departure: "Departure",
+    days: n => n > 0 ? `${n} day${n === 1 ? "" : "s"} of visits` : "Choose a departure after your arrival",
+    interests: "Your interests", interestsSub: "Pick as many as you like",
+    wish: "What do you want from the trip?", wishSub: "In your own words. Rihal matches it against the place descriptions", wishPh: "e.g. historic mosques in the morning, then a quiet cafe",
+    must: "Places you want to visit", mustSub: "Optional. If you pick places, the plan uses only those",
+    prefs: "Preferences", prefsSub: "When to visit and how to get around", timeOfDay: "Time of day", transport: "Getting around", planner: "Planner",
+    time: [["any","All day"],["morning","Morning"],["evening","Evening"]],
+    transportOpts: [["auto","Best option"],["walking","Walking"],["driving","Driving"]],
+    plannerOpts: [["ai","AI"],["rules","Rules"]],
+    go: "Plan my trip", going: "Building your plan…", again: "Plan again",
+    startHint: "Starting point is the Prophet's Mosque. Tap the map to move it.",
+    emptyTitle: "Your plan appears here", emptyText: "Choose your dates and interests, then press “Plan my trip”.",
+    planTitle: "My trip to Madinah", byAI: "Planned by AI", byRules: "Planned by rules", fallback: " (AI planner not available)",
+    places: "Places", daysLbl: "Days", skippedLbl: "Not in the plan",
+    steps: ["Retrieve", "Generate", "Validate", "Repair"],
+    stepText: m => [
+      `${m.candidates ?? "–"} places matched (${m.retrieval === "hybrid" ? "semantic + interests" : "interests only"})`,
+      `${m.llm_calls} model call${m.llm_calls === 1 ? "" : "s"}`,
+      m.rejected_first_pass ? `${m.rejected_first_pass} stop${m.rejected_first_pass > 1 ? "s" : ""} rejected in the first plan` : "every stop passed",
+      m.repair_rounds ? `${m.repair_rounds} round, ${m.rejected_final} left` : "not needed"],
+    waitSteps: ["Searching places", "Writing the plan", "Checking every stop", "Fixing mistakes"],
+    day: n => `Day ${n}`, walk: "walk", drive: "drive", move: "travel", min: "min", km: "km",
+    noPlan: "No visits fit these dates and choices. Try more days, another time of day, or fewer must-visit places.",
+    failed: "The plan could not be built: ", badDates: "Choose a departure day after the arrival day.", noPlaces: "Could not load the places.",
+    home: "Start"
+  }
+};
 const INTERESTS = [
-  ["أماكن دينية", "Religious sites"],
-  ["مواقع تاريخية", "Historical sites"],
-  ["تراث وثقافة", "Heritage & culture"],
-  ["طبيعة", "Nature"],
-  ["تسوق", "Shopping"],
-  ["مغامرة", "Adventure"],
-  ["فعاليات", "Events"],
+  ["أماكن دينية", "Religious sites", "i-mosque"], ["مواقع تاريخية", "Historical sites", "i-columns"],
+  ["تراث وثقافة", "Heritage & culture", "i-palette"], ["طبيعة", "Nature", "i-leaf"],
+  ["تسوق", "Shopping", "i-bag"], ["مغامرة", "Adventure", "i-mountain"], ["فعاليات", "Events", "i-party"]
 ];
+const PHOTOS = new Set(["P02","P03","P04","P05","P06","P07","P08","P09","P10","P11","P12","P13","P14","P15","P16","P17","P18","P19","P20","P21","P22","P23"]);
+const photo = id => PHOTOS.has(id) ? `/static/places/${id}.jpg` : "";
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const svg = id => `<svg class="ico"><use href="#${id}"/></svg>`;
 
-const $ = (id) => document.getElementById(id);
-let placesById = {};
-let start = { lat: 24.4672, lng: 39.6111 }; // near the Prophet's Mosque
+let lang = "ar";
+try { const l = localStorage.getItem("rihal-lang"); if (l === "ar" || l === "en") lang = l; } catch (e) {}
+const state = {interests: new Set(["أماكن دينية"]), must: new Set(), time: "any", transport: "auto", planner: "ai"};
+let places = [], byId = {}, start = {lat: 24.4672, lng: 39.6111}, last = null;
 
-// ---------- defaults ----------
-const pad = (n) => String(n).padStart(2, "0");
-const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-const leave = new Date(tomorrow); leave.setDate(leave.getDate() + 2);
-$("start").value = `${day(tomorrow)}T09:00`;
-$("end").value = day(leave);
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const t1 = new Date(); t1.setDate(t1.getDate() + 1);
+const t2 = new Date(t1); t2.setDate(t2.getDate() + 2);
+$("start").value = `${ymd(t1)}T09:00`; $("end").value = ymd(t2);
 
-$("interests").innerHTML = INTERESTS.map(([value, label], i) =>
-  `<label class="chip"><input type="checkbox" value="${value}" ${i === 0 ? "checked" : ""}><span>${label}</span></label>`
-).join("");
+const tr = () => T[lang];
+const nameOf = p => (lang === "en" && p.name_en) ? p.name_en : (p.name_ar || p.name_en || "");
 
-// ---------- map (optional: the planner works without it) ----------
-let map = null, startMarker = null, routeLayer = null;
-if (window.L) {
-  map = L.map("map", { scrollWheelZoom: false }).setView([start.lat, start.lng], 12);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 18, attribution: "&copy; OpenStreetMap contributors",
-  }).addTo(map);
-  startMarker = L.circleMarker([start.lat, start.lng], {
-    radius: 9, color: "#36452e", weight: 3, fillColor: "#d6bf94", fillOpacity: 1,
-  }).addTo(map).bindTooltip("Start");
-  routeLayer = L.layerGroup().addTo(map);
-  map.on("click", (e) => {
-    start = { lat: e.latlng.lat, lng: e.latlng.lng };
-    startMarker.setLatLng(e.latlng);
+function countDays() {
+  const a = $("start").value.slice(0, 10), b = $("end").value;
+  if (!a || !b) return 0;
+  return Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 864e5);
+}
+const paintDays = () => { $("days").textContent = tr().days(countDays()); };
+$("start").addEventListener("input", paintDays); $("end").addEventListener("input", paintDays);
+
+function paintChips() {
+  $("interests").innerHTML = INTERESTS.map(([v, en, ic]) =>
+    `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="${state.interests.has(v)}">${svg(ic)}${esc(lang === "ar" ? v : en)}</button>`).join("");
+}
+$("interests").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  const v = b.dataset.v; state.interests.has(v) ? state.interests.delete(v) : state.interests.add(v);
+  b.setAttribute("aria-pressed", state.interests.has(v));
+});
+
+function paintSeg(id, opts, key) {
+  $(id).innerHTML = opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${state[key] === v}">${esc(l)}</button>`).join("");
+}
+for (const [id, key] of [["time", "time"], ["transport", "transport"], ["planner", "planner"]]) {
+  $(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    state[key] = b.dataset.v;
+    $(id).querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
   });
-} else {
-  $("map").hidden = true;
 }
 
-// ---------- places ----------
-fetch("/places").then((r) => r.json()).then((data) => {
-  placesById = Object.fromEntries(data.places.map((p) => [p.place_id, p]));
-  $("place-list").innerHTML = data.places.map((p) => `
-    <label><input type="checkbox" name="must" value="${p.place_id}">
-      <span>${escapeHtml(p.name_en || p.name_ar)} <small lang="ar" dir="rtl">${escapeHtml(p.name_ar || "")}</small></span>
-    </label>`).join("");
-  $("place-list").addEventListener("change", () => {
-    const n = document.querySelectorAll('input[name="must"]:checked').length;
-    $("places-summary").textContent = n ? `${n} place${n > 1 ? "s" : ""} chosen` : "Choose places (optional)";
-  });
-}).catch(() => {
-  $("place-list").innerHTML = '<p class="hint">Could not load the places. Check that the server is running.</p>';
+function paintPlaces() {
+  if (!places.length) return;
+  $("places").innerHTML = places.map(p => `<button type="button" class="pl" data-id="${esc(p.place_id)}" aria-pressed="${state.must.has(p.place_id)}">
+      ${photo(p.place_id) ? `<img src="${photo(p.place_id)}" alt="" loading="lazy">` : `<div class="ph"></div>`}
+      <span class="tick">${svg("i-check")}</span><span>${esc(nameOf(p))}</span></button>`).join("");
+}
+$("places").addEventListener("click", e => {
+  const b = e.target.closest(".pl"); if (!b) return;
+  const id = b.dataset.id; state.must.has(id) ? state.must.delete(id) : state.must.add(id);
+  b.setAttribute("aria-pressed", state.must.has(id));
 });
 
-// ---------- planning ----------
-$("trip-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = $("submit");
-  const status = $("status");
-  const arrival = $("start").value;
-  const departure = $("end").value;
-  if (!arrival || !departure || departure <= arrival.slice(0, 10)) {
-    status.className = "status error";
-    status.textContent = "Choose a departure day after the arrival day.";
-    return;
-  }
+function applyLang() {
+  const t = tr();
+  document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach(el => { const v = t[el.dataset.t]; if (typeof v === "string") el.textContent = v; });
+  document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === lang));
+  $("wish").placeholder = t.wishPh;
+  paintDays(); paintChips(); paintPlaces();
+  paintSeg("time", t.time, "time"); paintSeg("transport", t.transportOpts, "transport"); paintSeg("planner", t.plannerOpts, "planner");
+  if (last) render(last);
+  homeMarker?.setTooltipContent(t.home);
+}
+document.querySelector(".lang").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  lang = b.dataset.lang; try { localStorage.setItem("rihal-lang", lang); } catch (e) {}
+  applyLang();
+});
 
+// Map (optional: the planner works without it)
+let map = null, homeMarker = null, layer = null;
+const pinIcon = (txt, cls) => L.divIcon({className: "", html: `<div class="mk ${cls || ""}">${txt}</div>`, iconSize: [28, 28], iconAnchor: [14, 14]});
+if (window.L) {
+  map = L.map("map", {scrollWheelZoom: false, zoomControl: true}).setView([start.lat, start.lng], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 18, attribution: "&copy; OpenStreetMap"}).addTo(map);
+  homeMarker = L.marker([start.lat, start.lng], {icon: pinIcon("●", "home")}).addTo(map).bindTooltip(tr().home);
+  layer = L.layerGroup().addTo(map);
+  map.on("click", e => { start = {lat: e.latlng.lat, lng: e.latlng.lng}; homeMarker.setLatLng(e.latlng); });
+}
+
+fetch("/places").then(r => r.json()).then(d => {
+  places = d.places; byId = Object.fromEntries(places.map(p => [p.place_id, p])); paintPlaces();
+}).catch(() => { $("places").innerHTML = `<p class="note">${esc(tr().noPlaces)}</p>`; });
+
+function pipeHTML(meta, waiting) {
+  const t = tr(), txt = waiting ? t.waitSteps : t.stepText(meta);
+  return `<ol class="pipe${waiting ? " wait" : ""}" aria-label="AI pipeline">` +
+    t.steps.map((s, i) => `<li><span class="n"><i>${i + 1}</i>${esc(s)}</span><p>${esc(txt[i])}</p></li>`).join("") + `</ol>`;
+}
+
+$("trip").addEventListener("submit", async e => {
+  e.preventDefault();
+  const t = tr(), go = $("go"), err = $("err");
+  const a = $("start").value, b = $("end").value;
+  if (!a || !b || b <= a.slice(0, 10)) { err.textContent = t.badDates; return; }
+  err.textContent = "";
   const body = {
-    start_datetime: arrival + ":00",
-    end_datetime: departure + "T00:00:00",
-    user_location: start,
-    interests: [...document.querySelectorAll("#interests input:checked")].map((i) => i.value),
-    selected_place_ids: [...document.querySelectorAll('input[name="must"]:checked')].map((i) => i.value),
-    request_text: $("wish").value.trim(),
-    preferred_time: $("time").value,
-    transport_mode: $("transport").value,
-    language: $("language").value,
-    planner_mode: document.querySelector('input[name="planner"]:checked').value,
+    start_datetime: a + ":00", end_datetime: b + "T00:00:00", user_location: start,
+    interests: [...state.interests], selected_place_ids: [...state.must], request_text: $("wish").value.trim(),
+    preferred_time: state.time, transport_mode: state.transport, language: lang, planner_mode: state.planner
   };
-
-  button.disabled = true;
-  button.textContent = "Planning…";
-  status.className = "status";
-  status.textContent = body.planner_mode === "ai"
-    ? "Finding places, asking the model, then checking every stop."
-    : "Building the plan with the rule-based planner.";
-
+  go.disabled = true; go.querySelector("span").textContent = t.going;
+  $("out").innerHTML = body.planner_mode === "ai" ? `<div class="card">${pipeHTML(null, true)}</div>` : "";
+  if (matchMedia("(max-width:900px)").matches) $("results").scrollIntoView({behavior: "smooth", block: "start"});
   try {
-    const response = await fetch("/planner", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || `The server answered ${response.status}.`);
-    status.textContent = "";
-    render(data, body.language);
-  } catch (error) {
-    status.className = "status error";
-    status.textContent = `The plan could not be built: ${error.message}`;
+    const r = await fetch("/planner", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+    last = d; render(d, true);
+  } catch (x) {
+    $("out").innerHTML = ""; err.textContent = t.failed + x.message;
   } finally {
-    button.disabled = false;
-    button.textContent = "Plan my trip";
+    go.disabled = false; go.querySelector("span").textContent = last ? tr().again : tr().go;
   }
 });
 
-function render(data, language) {
-  const out = $("output");
-  const dates = Object.keys(data.plan || {}).sort();
-  const days = dates.filter((d) => data.plan[d].length);
-  routeLayer?.clearLayers();
-
-  if (!days.length) {
-    out.innerHTML = '<div class="empty">No visits fit these dates and choices. Try more days, another time of day, or fewer must-visit places.</div>';
-    return;
-  }
-
-  const name = (s) => (language === "en" && s.name_en) ? s.name_en : (s.name_ar || s.name_en);
-  const ar = language === "ar";
-  const T = ar
-    ? { day: (n) => `اليوم ${n}`, walk: "مشيًا", drive: "بالسيارة", travel: "تنقل", min: "د", km: "كم", skipped: "خارج الخطة" }
-    : { day: (n) => `Day ${n}`, walk: "walk", drive: "drive", travel: "travel", min: "min", km: "km", skipped: "Not in the plan" };
-  let html = "";
-
-  if (data.planner_used === "ai") {
-    html += `<span class="badge">Planned by AI</span>`;
-  } else {
-    html += `<span class="badge">Planned by rules${data.ai_fallback_reason ? " (the AI planner was not available)" : ""}</span>`;
-  }
-  if (data.summary) html += `<p class="summary" dir="auto" lang="${language}">${escapeHtml(data.summary)}</p>`;
-  if (data.ai_meta && data.planner_used === "ai") html += pipeline(data.ai_meta);
-  html += `<div class="itinerary" dir="${ar ? "rtl" : "ltr"}" lang="${language}">`;
-
+function render(d, animate) {
+  const t = tr(), out = $("out"), ar = lang === "ar";
+  const dates = Object.keys(d.plan || {}).sort().filter(k => d.plan[k].length);
+  layer?.clearLayers();
+  if (!dates.length) { out.innerHTML = `<div class="card empty"><span>${esc(t.noPlan)}</span></div>`; return; }
+  const total = dates.reduce((n, k) => n + d.plan[k].length, 0);
+  const ai = d.planner_used === "ai";
+  let h = `<div class="card sum-card reveal"><div class="sum"><div><h2>${esc(t.planTitle)}</h2>${d.summary ? `<p dir="auto">${esc(d.summary)}</p>` : ""}</div>
+    <span class="tag">${svg(ai ? "i-spark" : "i-sliders")}${esc(ai ? t.byAI : t.byRules + (d.ai_fallback_reason ? t.fallback : ""))}</span></div>
+    <div class="stats"><div><b>${total}</b><span>${esc(t.places)}</span></div><div><b>${dates.length}</b><span>${esc(t.daysLbl)}</span></div></div></div>`;
+  if (ai && d.ai_meta) h += `<div class="card reveal">${pipeHTML(d.ai_meta, false)}</div>`;
   const bounds = [[start.lat, start.lng]];
-  days.forEach((date, dayIndex) => {
-    const stops = data.plan[date];
-    const label = new Date(date + "T00:00:00").toLocaleDateString(language === "ar" ? "ar-SA" : "en-GB",
-      { weekday: "long", day: "numeric", month: "long" });
-    html += `<section class="day reveal"><h3>${T.day(dayIndex + 1)}<small>${label}</small></h3><ol class="stops">`;
+  dates.forEach((date, di) => {
+    const label = new Date(date + "T00:00:00").toLocaleDateString(ar ? "ar-SA" : "en-GB", {weekday: "long", day: "numeric", month: "long"});
+    h += `<div class="card day reveal" style="animation-delay:${.1 + di * .08}s"><h3>${esc(t.day(di + 1))}<small>${esc(label)}</small></h3><ol class="stops">`;
     const line = [[start.lat, start.lng]];
-    stops.forEach((s, i) => {
-      const mode = s.travel_mode === "walking" ? T.walk : s.travel_mode === "driving" ? T.drive : T.travel;
-      const km = s.distance_from_previous_km ? `${ar ? "،" : ","} ${s.distance_from_previous_km} ${T.km}` : "";
-      html += `<li class="stop">
-        <span class="marker" aria-hidden="true">${i + 1}</span>
-        <p class="travel">${s.estimated_travel_minutes} ${T.min} ${mode}${km}</p>
-        <h4><span class="time" dir="ltr">${s.start}–${s.end}</span>${escapeHtml(name(s))}</h4>
-        ${s.reason ? `<p class="reason" dir="auto">${escapeHtml(s.reason)}</p>` : ""}
-      </li>`;
-      const loc = placesById[s.place_id]?.location;
+    d.plan[date].forEach((s, i) => {
+      const walk = s.travel_mode === "walking";
+      const km = s.distance_from_previous_km ? `${ar ? "، " : ", "}${s.distance_from_previous_km} ${t.km}` : "";
+      const img = photo(s.place_id);
+      h += `<li class="stop"><div class="thumb">${img ? `<img src="${img}" alt="" loading="lazy">` : ""}<i>${i + 1}</i></div>
+        <div><h4>${esc(nameOf(s))}</h4><span class="time">${esc(s.start)}–${esc(s.end)}</span>
+        <span class="move">${svg(walk ? "i-walk" : "i-car")}${esc(s.estimated_travel_minutes)} ${t.min} ${walk ? t.walk : s.travel_mode === "driving" ? t.drive : t.move}${esc(km)}</span>
+        ${s.reason ? `<p class="why" dir="auto">${esc(s.reason)}</p>` : ""}</div></li>`;
+      const loc = byId[s.place_id]?.location;
       if (loc && map) {
-        line.push([loc.lat, loc.lng]);
-        bounds.push([loc.lat, loc.lng]);
-        L.marker([loc.lat, loc.lng], {
-          icon: L.divIcon({ className: "", html: `<span class="marker" style="position:static">${i + 1}</span>`, iconSize: [28, 28] }),
-        }).bindTooltip(`${T.day(dayIndex + 1)}: ${name(s)}`).addTo(routeLayer);
+        line.push([loc.lat, loc.lng]); bounds.push([loc.lat, loc.lng]);
+        L.marker([loc.lat, loc.lng], {icon: pinIcon(i + 1, di % 2 ? "alt" : "")}).bindTooltip(`${t.day(di + 1)}: ${nameOf(s)}`).addTo(layer);
       }
     });
-    if (map) L.polyline(line, { color: dayIndex % 2 ? "#a88a55" : "#45563b", weight: 3, opacity: .8 }).addTo(routeLayer);
-    html += `</ol></section>`;
+    if (map) L.polyline(line, {color: di % 2 ? "#745B47" : "#30452D", weight: 3, opacity: .85, dashArray: di % 2 ? "6 6" : null}).addTo(layer);
+    h += `</ol></div>`;
   });
-
-  const skipped = data.unscheduled_places || [];
-  if (skipped.length) {
-    html += `<section class="skipped reveal"><h3>${T.skipped}</h3><ul>` +
-      skipped.map((u) => `<li>${escapeHtml(name(u))}: <span dir="auto">${escapeHtml(u.reason)}</span></li>`).join("") +
-      `</ul></section>`;
-  }
-  html += `</div>`;
-
-  out.innerHTML = html;
-  map?.fitBounds(bounds, { padding: [30, 30] });
+  const skipped = d.unscheduled_places || [];
+  if (skipped.length) h += `<div class="card skip reveal"><div class="head" style="margin-bottom:10px"><span class="dot">${svg("i-pin")}</span><div><b>${esc(t.skippedLbl)}</b></div></div><ul>` +
+    skipped.map(u => `<li><b>${esc(nameOf(u))}</b><span dir="auto">${esc(u.reason)}</span></li>`).join("") + `</ul></div>`;
+  out.innerHTML = h;
+  if (!animate) out.querySelectorAll(".reveal").forEach(x => x.classList.remove("reveal"));
+  const lis = out.querySelectorAll(".pipe li");
+  lis.forEach((li, i) => animate ? setTimeout(() => li.classList.add("on"), 250 + i * 260) : li.classList.add("on"));
+  if (map) map.fitBounds(bounds, {padding: [30, 30]});
 }
 
-function pipeline(meta) {
-  const rejectedFirst = meta.rejected_first_pass || 0;
-  const steps = [
-    ["Retrieve", `${meta.candidates ?? "–"} places matched (${meta.retrieval === "hybrid" ? "semantic + interests" : "interests only"})`],
-    ["Generate", `${meta.llm_calls} model call${meta.llm_calls === 1 ? "" : "s"}`],
-    ["Validate", rejectedFirst ? `${rejectedFirst} stop${rejectedFirst > 1 ? "s" : ""} rejected in the first plan` : "every stop passed"],
-    ["Repair", meta.repair_rounds ? `${meta.repair_rounds} round, ${meta.rejected_final} left` : "not needed"],
-  ];
-  return `<ol class="pipeline reveal" aria-label="How the AI built this plan">` +
-    steps.map(([title, text], i) => `<li><b><span class="num">${i + 1}</span>${title}</b><span>${text}</span></li>`).join("") +
-    `</ol>`;
-}
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+applyLang();
 }
 </script>
 </body>

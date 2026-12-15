@@ -2,7 +2,7 @@
 
 # Rihal (رِحال): AI Trip Planner for Madinah
 
-An LLM plans a visitor's trip in Madinah using only places from a curated database, then every stop is checked against opening hours and real travel times. A small web app shows the plan on a map, the reason for each stop, and how the AI built it.
+An LLM plans a visitor's trip in Madinah using only places from a curated database, then every stop is checked against opening hours and real travel times. A web app in Arabic and English, styled after Rihal's original mobile app, shows the plan day by day with place photos, a map of the route, the reason for each stop, and how the AI built it.
 
 ## The idea
 
@@ -65,7 +65,8 @@ backend/
 │   ├── retrieval.py        embeddings and semantic search
 │   ├── rules_planner.py    rule-based planner (baseline and fallback)
 │   └── routing.py          travel times (openrouteservice)
-├── web/index.html          the web app
+├── web/index.html          the web app (Arabic and English)
+├── web/static/             logo and place photos
 ├── places_data.py          places from the workbook or Firestore
 ├── data/places.xlsx        23 curated places with opening hours
 ├── evals/                  evaluation scenarios and metrics
