@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'map_screen.dart';
 import 'explore_screen.dart';
+import 'rihal_trip_store.dart';
 import 'instant_explore_screen.dart';
 import 'my_trips_screen.dart';
 import '../rihal_style.dart';
@@ -508,15 +509,20 @@ class _TripSetupScreenState extends State<TripSetupScreen> {
     }
 
     // ========================================
-    // لاحقًا نرسل للـ Planner:
-    //
-    // startDate
-    // endDate
-    // selectedPlanTime
-    // selectedHomeLocation
-    // selectedInterests
-    //
+    // نحفظ بيانات الرحلة ليرسلها مخطط الذكاء الاصطناعي
     // ========================================
+
+    RihalTripStore.startDate = startDate;
+    RihalTripStore.endDate = endDate;
+    // 'both' (صباحًا ومساءً) يعني اليوم كاملًا عند المخطط.
+    RihalTripStore.preferredTime =
+        (selectedPlanTime == null || selectedPlanTime == 'both') ? 'any' : selectedPlanTime!;
+    RihalTripStore.homeLocation = selectedHomeLocation;
+    RihalTripStore.interests = interests
+        .where((interest) => selectedInterests.contains(interest.id))
+        .map((interest) => interest.ar)
+        .toList();
+    RihalTripStore.selectedPlaceIds = <String>[];
 
     Navigator.push(
       context,

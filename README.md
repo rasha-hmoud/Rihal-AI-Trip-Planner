@@ -106,8 +106,10 @@ The tests run the AI planner on the real places database with a stand-in model, 
 
 ```bash
 flutter pub get
-flutter run
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
+
+`API_BASE_URL` points the app at the backend (`10.0.2.2` is your computer as seen from the Android emulator). In the app, Trip Setup collects the dates, accommodation, preferred time and interests, Explore adds must-visit places, and **My Plan** sends them to `/planner` and shows the AI-built days.
 
 ## Team
 

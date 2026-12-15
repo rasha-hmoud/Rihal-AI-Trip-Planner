@@ -159,6 +159,7 @@ def normalize_preferred_time(value):
 
     mapping = {
         "any": "any",
+        "both": "any",
         "الكل": "any",
         "morning": "morning",
         "صباح": "morning",

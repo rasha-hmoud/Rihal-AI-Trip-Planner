@@ -6,6 +6,8 @@ import '../rihal_style.dart';
 import 'my_trips_screen.dart';
 import 'instant_explore_screen.dart';
 import 'profile_screen.dart';
+import 'rihal_trip_store.dart';
+import '../services/api_service.dart';
 
 // ============================================================================
 // TRIP PLAN SCREEN
@@ -73,50 +75,144 @@ class _TripPlanScreenState extends State<TripPlanScreen> {
   Future<void> _generateTripWithAi() async {
     if (isGenerating) return;
 
+    final start = RihalTripStore.startDate;
+    final end = RihalTripStore.endDate;
+    final home = RihalTripStore.homeLocation;
+
+    if (start == null || end == null || home == null) {
+      _showPlanMessage('أكملي بيانات الرحلة أولًا');
+      return;
+    }
+
     setState(() {
       isGenerating = true;
     });
 
-    // ========================================================================
-    // TODO:
-    // هنا سنربط FastAPI / AI Planner.
-    //
-    // البيانات سترسل من Trip Setup + الأماكن المختارة من Explore.
-    //
-    // مثال:
-    //
-    // - الأماكن المختارة
-    // - موقع الإقامة
-    // - وقت البداية
-    // - وقت النهاية
-    // - وسيلة التنقل
-    //
-    // والـ Planner يرجع:
-    //
-    // - الأيام
-    // - الأماكن المرتبة
-    // - وقت كل زيارة
-    // - مدة التنقل
-    // - الأماكن التي لم تدخل في الخطة
-    //
-    // ========================================================================
+    try {
+      final language = _plannerLanguage();
+      final now = DateTime.now();
 
-    await Future.delayed(
-      const Duration(milliseconds: 500),
-    );
+      // إذا بدأت الرحلة اليوم، يبدأ التخطيط من الوقت الحالي.
+      final tripStart = DateUtils.isSameDay(start, now) ? now : start;
 
-    if (!mounted) return;
+      // يوم المغادرة لا تُجدول فيه زيارات، فرحلة اليوم الواحد تنتهي في اليوم التالي.
+      final departure = DateUtils.isSameDay(start, end)
+          ? end.add(const Duration(days: 1))
+          : end;
 
-    setState(() {
-      isGenerating = false;
-    });
+      final result = await ApiService.createTripPlan(
+        start: tripStart,
+        end: departure,
+        lat: home.latitude,
+        lng: home.longitude,
+        interests: RihalTripStore.interests,
+        selectedPlaceIds: RihalTripStore.selectedPlaceIds,
+        preferredTime: RihalTripStore.preferredTime,
+        language: language,
+      );
 
+      final days = _daysFromPlan(result, language);
+
+      if (!mounted) return;
+
+      setState(() {
+        aiPlanDays = days;
+        selectedDay = 0;
+        isGenerating = false;
+      });
+
+      if (days.isEmpty) {
+        _showPlanMessage('لم نجد خطة مناسبة ضمن الوقت المحدد');
+      }
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        isGenerating = false;
+      });
+
+      _showPlanMessage('تعذر إنشاء الخطة، حاولي مرة أخرى');
+    }
+  }
+
+  // ==========================================================================
+  // AI RESPONSE -> DAYS
+  // ==========================================================================
+
+  List<AiTripDay> _daysFromPlan(
+    Map<String, dynamic> result,
+    String language,
+  ) {
+    final plan =
+        (result['plan'] as Map<String, dynamic>?) ?? <String, dynamic>{};
+
+    final dates = plan.keys.toList()..sort();
+
+    final days = <AiTripDay>[];
+
+    for (final date in dates) {
+      final stops = ((plan[date] as List<dynamic>?) ?? <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map((stop) {
+        final placeId = stop['place_id']?.toString() ?? '';
+        final nameAr = stop['name_ar']?.toString() ?? '';
+        final nameEn = stop['name_en']?.toString() ?? '';
+        final useEnglish =
+            (language == 'en' || language == 'tr') && nameEn.isNotEmpty;
+
+        return AiTripStop(
+          name: useEnglish ? nameEn : nameAr,
+          time: '${stop['start'] ?? ''} - ${stop['end'] ?? ''}',
+          subtitle: stop['reason']?.toString() ?? '',
+          image: _placeImages[placeId],
+          icon: _placeIcons[placeId] ?? Icons.place_outlined,
+        );
+      }).toList();
+
+      if (stops.isEmpty) continue;
+
+      days.add(
+        AiTripDay(
+          title: _dayTitle(days.length + 1, language),
+          stops: stops,
+        ),
+      );
+    }
+
+    return days;
+  }
+
+  String _dayTitle(
+    int number,
+    String language,
+  ) {
+    switch (language) {
+      case 'en':
+        return 'Day $number';
+      case 'tr':
+        return '$number. Gün';
+      case 'ur':
+        return 'دن $number';
+      default:
+        return 'اليوم $number';
+    }
+  }
+
+  String _plannerLanguage() {
+    final code = RihalTranslations.languageCode(context);
+
+    return const ['ar', 'en', 'tr', 'ur'].contains(code) ? code : 'en';
+  }
+
+  void _showPlanMessage(
+    String message,
+  ) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           RihalTranslations.tr(
             context,
-            'سيتم ربط مخطط الذكاء الاصطناعي هنا',
+            message,
           ),
           textAlign: TextAlign.center,
         ),
@@ -882,3 +978,56 @@ class AiTripStop {
         Icons.place_outlined,
   });
 }
+
+// ============================================================================
+// PLACE IMAGES AND ICONS (by database place_id)
+// ============================================================================
+
+const Map<String, String> _placeImages = {
+  'P22': 'assets/images/majid-nabawi.jpeg',
+  'P13': 'assets/images/quba_mosque.jpg',
+  'P09': 'assets/images/gblteen.jpg',
+  'P06': 'assets/images/jabal-ayr-madinah.2e16d0ba.fill-1920x1080.jpeg',
+  'P03': 'assets/images/hitrathe.jpeg',
+  'P23': 'assets/images/row.jpg',
+  'P02': 'assets/images/mthfaldoliserahnboi.jpeg',
+  'P19': 'assets/images/dar_al_madinah_museum.jpg',
+  'P21': 'assets/images/alrashdmall.jpg',
+  'P04': 'assets/images/bets3f.jpg',
+  'P17': 'assets/images/kfah.jpg',
+  'P07': 'assets/images/t3maai.jpg',
+  'P08': 'assets/images/zmanjdi.jpg',
+  'P05': 'assets/images/megat.jpg',
+  'P10': 'assets/images/mthfbstanalsafih.jpg',
+  'P11': 'assets/images/sirah-six.2e16d0ba.fill-1920x1080..jpeg',
+  'P12': 'assets/images/al-marbad-farm.jpg.jpeg',
+  'P14': 'assets/images/mgsdgba.jpg',
+  'P16': 'assets/images/soshealfarm.jpg',
+  'P18': 'assets/images/coffematex.jpeg',
+};
+
+const Map<String, IconData> _placeIcons = {
+  'P22': Icons.mosque_rounded,
+  'P13': Icons.mosque_rounded,
+  'P09': Icons.mosque_rounded,
+  'P05': Icons.mosque_rounded,
+  'P15': Icons.landscape_rounded,
+  'P06': Icons.landscape_rounded,
+  'P01': Icons.account_balance_rounded,
+  'P03': Icons.account_balance_rounded,
+  'P23': Icons.location_city_rounded,
+  'P02': Icons.museum_rounded,
+  'P19': Icons.museum_rounded,
+  'P10': Icons.museum_rounded,
+  'P11': Icons.auto_stories_rounded,
+  'P20': Icons.celebration_rounded,
+  'P12': Icons.celebration_rounded,
+  'P14': Icons.celebration_rounded,
+  'P16': Icons.celebration_rounded,
+  'P21': Icons.shopping_bag_rounded,
+  'P04': Icons.restaurant_rounded,
+  'P07': Icons.restaurant_rounded,
+  'P08': Icons.restaurant_rounded,
+  'P17': Icons.local_cafe_rounded,
+  'P18': Icons.local_cafe_rounded,
+};

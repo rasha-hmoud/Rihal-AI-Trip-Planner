@@ -11,6 +11,7 @@ import '../rihal_style.dart';
 
 import 'place_details_screen.dart';
 import 'trip_plan_screen.dart';
+import 'rihal_trip_store.dart';
 import 'my_trips_screen.dart';
 import 'instant_explore_screen.dart';
 import 'profile_screen.dart';
@@ -70,6 +71,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   final List<RihalPlace> places = [
     RihalPlace(
       name: 'المسجد النبوي',
+      placeId: 'P22',
       category: 'دينية',
       location: const LatLng(
         24.4686804,
@@ -81,6 +83,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'مسجد قباء',
+      placeId: 'P13',
       category: 'دينية',
       location: const LatLng(
         24.4394233,
@@ -92,6 +95,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'مسجد القبلتين',
+      placeId: 'P09',
       category: 'دينية',
       location: const LatLng(
         24.4840861,
@@ -103,6 +107,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'جبل أحد',
+      placeId: 'P15',
       category: 'معالم',
       location: const LatLng(
         24.5227316,
@@ -113,6 +118,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'جبل عَيْر',
+      placeId: 'P06',
       category: 'معالم',
       location: const LatLng(
         24.407749,
@@ -125,6 +131,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'الحي التراثي',
+      placeId: 'P03',
       category: 'تراثي',
       location: const LatLng(
         24.417379,
@@ -136,6 +143,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'حي المغيسلة',
+      placeId: 'P23',
       category: 'تراثي',
       location: const LatLng(
         24.45685,
@@ -147,6 +155,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'المعرض والمتحف الدولي للسيرة النبوية',
+      placeId: 'P02',
       category: 'متاحف',
       location: const LatLng(
         24.4658057,
@@ -158,6 +167,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'متحف دار المدينة',
+      placeId: 'P19',
       category: 'متاحف',
       location: const LatLng(
         24.4766728,
@@ -170,6 +180,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'جادة قباء',
+      placeId: 'P20',
       category: 'فعاليات',
       location: const LatLng(
         24.4594117,
@@ -180,6 +191,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'الراشد ميغا مول',
+      placeId: 'P21',
       category: 'أسواق',
       location: const LatLng(
         24.4780,
@@ -191,6 +203,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'بيت سعف',
+      placeId: 'P04',
       category: 'مطاعم',
       location: const LatLng(
         24.44006,
@@ -202,6 +215,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'كِفّة',
+      placeId: 'P17',
       category: 'مقاهي',
       location: const LatLng(
         24.4869,
@@ -213,6 +227,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'مطعم طُعمة',
+      placeId: 'P07',
       category: 'مطاعم',
       location: const LatLng(
         24.4402965,
@@ -224,6 +239,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'مطعم زمان جَدّي',
+      placeId: 'P08',
       category: 'مطاعم',
       location: const LatLng(
         24.4335042,
@@ -235,6 +251,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'مسجد الميقات',
+      placeId: 'P05',
       category: 'دينية',
       location: const LatLng(
         24.412222,
@@ -246,6 +263,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'متحف وبستان الصافية',
+      placeId: 'P10',
       category: 'متاحف',
       location: const LatLng(
         24.463760,
@@ -257,6 +275,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'تجربة السيرة - الرحلة إلى قباء',
+      placeId: 'P11',
       category: 'دينية',
       location: const LatLng(
         24.440200,
@@ -269,6 +288,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'مزرعة المربد',
+      placeId: 'P12',
       category: 'فعاليات',
       location: const LatLng(
         24.442390,
@@ -280,6 +300,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'مقصد قباء',
+      placeId: 'P14',
       category: 'فعاليات',
       location: const LatLng(
         24.437210,
@@ -291,6 +312,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'سوشل فارم',
+      placeId: 'P16',
       category: 'فعاليات',
       location: const LatLng(
         24.432700,
@@ -302,6 +324,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     RihalPlace(
       name: 'كوفيماتكس',
+      placeId: 'P18',
       category: 'مقاهي',
       location: const LatLng(
         24.468900,
@@ -1122,6 +1145,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
       return;
     }
 
+    RihalTripStore.selectedPlaceIds = selectedPlaces
+        .map((place) => place.placeId)
+        .whereType<String>()
+        .toList();
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -1233,6 +1261,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
 class RihalPlace {
   final String name;
 
+  /// رقم المكان في قاعدة البيانات (Firestore)، مثل P22.
+  final String? placeId;
+
   final String category;
 
   final LatLng location;
@@ -1243,6 +1274,7 @@ class RihalPlace {
 
   const RihalPlace({
     required this.name,
+    this.placeId,
     required this.category,
     required this.location,
     required this.icon,
