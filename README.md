@@ -2,19 +2,20 @@
 
 # Rihal (رِحال): AI Trip Planner for Al-Madinah Al-Munawwarah
 
-Rihal is a mobile tourism app for visitors to Madinah. An LLM builds each visitor's day-by-day trip from a curated database of local places, retrieved with hybrid semantic search, and every stop it proposes is checked against real opening hours and travel times before the visitor sees it.
+An AI travel companion for visitors to Madinah. An LLM builds each visitor's day-by-day trip from a curated database of local places, retrieved with hybrid semantic search, and every stop it proposes is checked against real opening hours and travel times.
 
-Flutter app in Arabic, English, Turkish and Urdu · FastAPI backend · Firebase Firestore · OpenAI
+## The concept
 
-## The idea
+**The problem.** A visitor with a few days in Madinah has to work out which places match their interests, which are open when, how long each visit takes, and how to order them around where they are staying without crossing the city back and forth. General chatbots answer from memory and leave the checking to the visitor; map apps show places but do not build a plan.
 
-Visitors to Madinah struggle to choose places that match their interests and to order them around where they stay, opening hours, visit times and the distance between sites. Rihal plans that for them before and during the trip.
+**The idea.** Let an LLM do the planning, but only with data that can be trusted:
 
-![Problem and target visitor](docs/images/problem.jpg)
+- **Personal:** the plan follows the visitor's interests, the places they want to see, and a free-text wish in their own words.
+- **Grounded:** the model can only choose from a curated database of local places, each with descriptions, visit times and opening hours for every weekday.
+- **Verified:** every stop is checked against opening hours, real travel times and the day's schedule before the visitor sees it, and problems are sent back to the model to fix.
+- **Always available:** if the model is down, a rule-based planner produces the plan instead.
 
-![Rihal features: interactive map, smart planning, route optimization, shaded route, instant discovery](docs/images/product_features.jpg)
-
-![Why visitors choose Rihal](docs/images/value_proposition.jpg)
+Two features extend the idea during the trip: **Discover Now** fills a free gap with places the visitor can reach in time, and the **shade route** finds walking paths that favor shade in Madinah's heat.
 
 ## AI architecture
 
@@ -88,11 +89,10 @@ cd backend
 python evals/run_eval.py --planner both   # AI planner next to the rule-based baseline
 ```
 
-## Other features
+## During the trip
 
 - **Discover Now:** cafes, markets and sights the visitor can reach and enjoy in a free gap before the next activity (Geoapify Places + travel times).
 - **Shade route:** a walking route that favors shade, computed from OpenStreetMap building footprints and the sun's position at the departure time.
-- **Multilingual app:** Arabic, English, Turkish and Urdu, with right-to-left layouts.
 
 ## Tech stack
 
@@ -103,7 +103,7 @@ python evals/run_eval.py --planner both   # AI planner next to the rule-based ba
 | Backend | Python, FastAPI, Pydantic, Firebase Firestore |
 | Routing | openrouteservice matrix, NetworkX on the OpenStreetMap walking network |
 | Geo | Geoapify Places, Shapely, pyproj, Astral (sun position) |
-| Mobile app | Flutter, flutter_map, geolocator |
+| Client | Flutter (Arabic, English, Turkish, Urdu) |
 | Testing | pytest with a stand-in model and embedder (no API keys needed) |
 
 ## API
@@ -151,8 +151,7 @@ backend/
 ├── rihal_places_FINAL_v1.xlsx  places database (source for Firestore)
 ├── places_excel.py             reads the workbook into Firestore records
 └── import_places.py            uploads the places to Firestore
-lib/                            Flutter app
-docs/images/                    concept images
+lib/                            Flutter client
 ```
 
 ## Running the backend
@@ -185,12 +184,3 @@ pytest
 ```
 
 The 21 tests run on the real places data with a stand-in model and embedder, so they need no API keys. They cover hybrid retrieval and the vector cache, hallucinated places, closed places and impossible times, the repair loop (including discarding a worse repair), must-visit places, the fallbacks, and the evaluation harness.
-
-## Running the app
-
-```bash
-flutter pub get
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
-```
-
-`API_BASE_URL` points the app at the backend (`10.0.2.2` is your computer as seen from the Android emulator). Trip Setup collects the dates, accommodation, preferred time and interests, Explore adds must-visit places, and **My Plan** sends them to `/planner` and shows the AI-built days.
