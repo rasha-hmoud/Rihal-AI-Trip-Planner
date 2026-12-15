@@ -2,7 +2,7 @@
 
 # Rihal (رِحال): AI Trip Planner for Madinah
 
-An LLM plans a visitor's trip in Madinah using only places from a curated database, then every stop is checked against opening hours and real travel times.
+An LLM plans a visitor's trip in Madinah using only places from a curated database, then every stop is checked against opening hours and real travel times. A small web app shows the plan on a map, the reason for each stop, and how the AI built it.
 
 ## The idea
 
@@ -38,7 +38,7 @@ flowchart LR
 | Self-correction: validator feedback goes back to the model | `describe_problems()` and the repair loop in `plan_trip()` |
 | Fallback when the LLM or embeddings fail | `plan_trip()` |
 | Evaluation: AI planner vs rule-based baseline on 7 scenarios | `evals/run_eval.py` |
-| Offline tests with a stand-in LLM and embedder | `tests/` (21 tests) |
+| Offline tests with a stand-in LLM and embedder | `tests/` (26 tests) |
 
 ## Example request
 
@@ -59,17 +59,17 @@ The response has the plan by date (place, start, end, travel time, reason), the 
 
 ```
 backend/
-├── main.py                 API: GET /places, POST /planner
+├── main.py                 API and web app: GET /, GET /places, POST /planner
 ├── planner/
 │   ├── ai_planner.py       retrieve → generate → validate → repair
 │   ├── retrieval.py        embeddings and semantic search
 │   ├── rules_planner.py    rule-based planner (baseline and fallback)
 │   └── routing.py          travel times (openrouteservice)
+├── web/index.html          the web app
 ├── places_data.py          places from the workbook or Firestore
 ├── data/places.xlsx        23 curated places with opening hours
 ├── evals/                  evaluation scenarios and metrics
 └── tests/
-app/                        Flutter client
 ```
 
 ## Run it
@@ -77,10 +77,19 @@ app/                        Flutter client
 ```bash
 cd backend
 pip install -r requirements.txt
+echo "OPENAI_API_KEY=sk-..." > .env
 uvicorn main:app --reload
 ```
 
-Set in `backend/.env`: `OPENAI_API_KEY`, `OPENROUTESERVICE_API_KEY` (travel times; straight-line estimates without it) and `FIREBASE_CREDENTIALS_JSON` (or put `firebase_key.json` in `backend/`). Load the places into Firestore with `python import_places.py`.
+Open http://localhost:8000, fill in the trip and press **Plan my trip**. The plan shows on the map and as a day-by-day list, with a strip that shows each step of the AI pipeline for that plan (places retrieved, model calls, stops rejected, repairs). Switch the planner to **Rules** to compare with the rule-based baseline.
+
+Optional settings in `backend/.env`:
+
+| Variable | Used for |
+| --- | --- |
+| `OPENROUTESERVICE_API_KEY` | real travel times (straight-line estimates without it) |
+| `OPENAI_PLANNER_MODEL`, `OPENAI_EMBEDDING_MODEL` | other models than the defaults |
+| `FIREBASE_CREDENTIALS_JSON` | read places from Firestore instead of `data/places.xlsx` (upload them with `python import_places.py`) |
 
 **Evaluate:** `python evals/run_eval.py --planner both` compares the AI planner with the rule-based baseline on stops planned, must-visit coverage, interest match, travel and idle time, rejected and hallucinated stops, and repairs.
 

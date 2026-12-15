@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rihal · AI trip planner for Madinah</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --paper: #eef1ec;
+    --panel: #f8faf7;
+    --ink: #233024;
+    --ink-soft: #55625a;
+    --sage: #6e8079;
+    --sage-deep: #56675f;
+    --olive: #45563b;
+    --olive-dark: #36452e;
+    --sand: #d6bf94;
+    --sand-soft: #f1e8d6;
+    --line: #d5ddd5;
+    --error: #9e3b2a;
+    --radius-s: 6px;
+    --radius-m: 12px;
+    font-family: "IBM Plex Sans Arabic", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-size: 15px; line-height: 1.55; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--sand); outline-offset: 2px; }
+
+  /* ---------- header ---------- */
+  .masthead {
+    background: var(--sage-deep);
+    color: #f6f3ea;
+    padding: 18px clamp(16px, 4vw, 40px);
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .wordmark {
+    font-family: "Aref Ruqaa", serif;
+    font-size: 44px;
+    line-height: 1;
+    color: var(--sand);
+  }
+  .masthead p { margin: 0; font-size: 16px; color: #f2efe6; max-width: 60ch; }
+
+  /* ---------- layout ---------- */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+    gap: 28px;
+    padding: 28px clamp(16px, 4vw, 40px) 48px;
+    align-items: start;
+  }
+  @media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---------- form ---------- */
+  form {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    padding: 20px;
+    position: sticky;
+    top: 16px;
+  }
+  @media (max-width: 860px) { form { position: static; } }
+  form h2 { margin: 0 0 14px; font-size: 20px; font-weight: 600; }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+  legend, .field > span { display: block; font-weight: 500; margin-bottom: 6px; font-size: 14px; }
+  .field { display: block; margin-bottom: 14px; }
+  .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  input[type="datetime-local"], input[type="date"], select, textarea {
+    width: 100%;
+    min-width: 0;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    padding: 8px 10px;
+  }
+  textarea { min-height: 72px; resize: vertical; }
+  .hint { font-size: 13px; color: var(--ink-soft); margin: 4px 0 0; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span {
+    display: inline-block;
+    padding: 5px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .chip input:checked + span { background: var(--olive); border-color: var(--olive); color: #fff; }
+  .chip input:focus-visible + span { outline: 3px solid var(--sand); outline-offset: 2px; }
+
+  .toggle { display: inline-flex; border: 1px solid var(--olive); border-radius: var(--radius-s); overflow: hidden; }
+  .toggle label { cursor: pointer; }
+  .toggle input { position: absolute; opacity: 0; pointer-events: none; }
+  .toggle span { display: block; padding: 6px 14px; font-size: 14px; }
+  .toggle input:checked + span { background: var(--olive); color: #fff; }
+  .toggle input:focus-visible + span { outline: 3px solid var(--sand); outline-offset: -3px; }
+
+  details.places { border: 1px solid var(--line); border-radius: var(--radius-s); background: #fff; }
+  details.places summary { padding: 8px 10px; cursor: pointer; font-size: 14px; }
+  .place-list { max-height: 220px; overflow: auto; padding: 4px 10px 10px; }
+  .place-list label { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 14px; }
+  .place-list small { color: var(--ink-soft); }
+
+  .submit {
+    width: 100%;
+    margin-top: 6px;
+    padding: 11px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: var(--olive);
+    color: #fff;
+    font-weight: 600;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .submit:hover { background: var(--olive-dark); }
+  .submit[disabled] { opacity: .7; cursor: progress; }
+
+  /* ---------- results ---------- */
+  .results { min-width: 0; }
+  #map {
+    height: 340px;
+    border-radius: var(--radius-m);
+    border: 1px solid var(--line);
+    background: var(--line);
+  }
+  .status { margin: 18px 0 0; color: var(--ink-soft); }
+  .status.error { color: var(--error); font-weight: 500; }
+
+  .summary {
+    margin: 22px 0 6px;
+    font-size: 18px;
+    line-height: 1.6;
+    max-width: 70ch;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 13px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--sand-soft);
+    border: 1px solid var(--sand);
+    margin-bottom: 8px;
+  }
+
+  /* pipeline: how the plan was made */
+  .pipeline {
+    list-style: none;
+    margin: 20px 0 8px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    overflow: hidden;
+    background: var(--panel);
+  }
+  @media (max-width: 640px) { .pipeline { grid-template-columns: 1fr 1fr; } }
+  .pipeline li { padding: 12px 14px; border-inline-end: 1px solid var(--line); }
+  .pipeline li:last-child { border-inline-end: 0; }
+  .pipeline b { display: block; font-size: 14px; }
+  .pipeline span { font-size: 13px; color: var(--ink-soft); }
+  .pipeline .num { color: var(--olive); font-weight: 600; margin-inline-end: 4px; }
+
+  /* itinerary */
+  .day { margin-top: 26px; }
+  .day h3 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+  .day h3 small { font-weight: 400; color: var(--ink-soft); margin-inline-start: 8px; }
+  .stops { list-style: none; margin: 0; padding: 0; position: relative; }
+  .stops::before {
+    content: "";
+    position: absolute;
+    inset-block: 14px 14px;
+    inset-inline-start: 13px;
+    width: 2px;
+    background: var(--sand);
+  }
+  .stop { position: relative; padding-block-end: 18px; padding-inline-start: 44px; }
+  .marker {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--olive);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+    border: 3px solid var(--paper);
+  }
+  .travel { font-size: 13px; color: var(--ink-soft); margin: 0 0 2px; }
+  .stop h4 { margin: 0; font-size: 16px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .stop .time { font-variant-numeric: tabular-nums; color: var(--olive); font-weight: 500; }
+  .stop .reason { margin: 4px 0 0; max-width: 65ch; }
+
+  .skipped { margin-top: 26px; }
+  .skipped h3 { font-size: 16px; margin: 0 0 6px; }
+  .skipped ul { margin: 0; padding-inline-start: 18px; }
+  .skipped li { margin-bottom: 4px; }
+
+  .empty {
+    margin-top: 22px;
+    padding: 18px;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius-m);
+    color: var(--ink-soft);
+    max-width: 60ch;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { animation: rise .35s ease-out both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <span class="wordmark" lang="ar">رِحال</span>
+  <p>An AI trip planner for Madinah. It plans only with places from Rihal's database and checks every stop against opening hours and travel time.</p>
+</header>
+
+<main class="layout">
+  <form id="trip-form" novalidate>
+    <h2>Your trip</h2>
+
+    <label class="field"><span>Arrival</span><input type="datetime-local" id="start" required></label>
+    <label class="field"><span>Departure day</span><input type="date" id="end" required></label>
+    <p class="hint" style="margin:-8px 0 14px">Visits are planned up to the day before departure.</p>
+
+    <fieldset>
+      <legend>Interests</legend>
+      <div class="chips" id="interests"></div>
+    </fieldset>
+
+    <label class="field">
+      <span>Anything else?</span>
+      <textarea id="wish" maxlength="500" placeholder="e.g. historic mosques in the morning, then a quiet cafe"></textarea>
+      <p class="hint">Written in your own words. It is matched against the place descriptions.</p>
+    </label>
+
+    <fieldset>
+      <legend>Places you want to visit</legend>
+      <details class="places">
+        <summary id="places-summary">Choose places (optional)</summary>
+        <div class="place-list" id="place-list"><p class="hint">Loading places…</p></div>
+      </details>
+    </fieldset>
+
+    <div class="row">
+      <label class="field"><span>Time of day</span>
+        <select id="time">
+          <option value="any">All day</option>
+          <option value="morning">Morning</option>
+          <option value="evening">Evening</option>
+        </select>
+      </label>
+      <label class="field"><span>Getting around</span>
+        <select id="transport">
+          <option value="auto">Best option</option>
+          <option value="walking">Walking</option>
+          <option value="driving">Driving</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row">
+      <label class="field"><span>Plan language</span>
+        <select id="language">
+          <option value="ar">العربية</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <fieldset>
+        <legend>Planner</legend>
+        <div class="toggle" role="radiogroup">
+          <label><input type="radio" name="planner" value="ai" checked><span>AI</span></label>
+          <label><input type="radio" name="planner" value="rules"><span>Rules</span></label>
+        </div>
+      </fieldset>
+    </div>
+
+    <p class="hint" style="margin:0 0 10px">Starting point: click the map to move it.</p>
+    <button class="submit" type="submit" id="submit">Plan my trip</button>
+  </form>
+
+  <section class="results" aria-live="polite">
+    <div id="map" role="region" aria-label="Map of the trip"></div>
+    <p class="status" id="status"></p>
+    <div id="output">
+      <div class="empty">Fill in your trip and press <strong>Plan my trip</strong>. The plan appears here, day by day, with the reason for each stop and how the AI built it.</div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const INTERESTS = [
+  ["أماكن دينية", "Religious sites"],
+  ["مواقع تاريخية", "Historical sites"],
+  ["تراث وثقافة", "Heritage & culture"],
+  ["طبيعة", "Nature"],
+  ["تسوق", "Shopping"],
+  ["مغامرة", "Adventure"],
+  ["فعاليات", "Events"],
+];
+
+const $ = (id) => document.getElementById(id);
+let placesById = {};
+let start = { lat: 24.4672, lng: 39.6111 }; // near the Prophet's Mosque
+
+// ---------- defaults ----------
+const pad = (n) => String(n).padStart(2, "0");
+const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+const leave = new Date(tomorrow); leave.setDate(leave.getDate() + 2);
+$("start").value = `${day(tomorrow)}T09:00`;
+$("end").value = day(leave);
+
+$("interests").innerHTML = INTERESTS.map(([value, label], i) =>
+  `<label class="chip"><input type="checkbox" value="${value}" ${i === 0 ? "checked" : ""}><span>${label}</span></label>`
+).join("");
+
+// ---------- map (optional: the planner works without it) ----------
+let map = null, startMarker = null, routeLayer = null;
+if (window.L) {
+  map = L.map("map", { scrollWheelZoom: false }).setView([start.lat, start.lng], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+  startMarker = L.circleMarker([start.lat, start.lng], {
+    radius: 9, color: "#36452e", weight: 3, fillColor: "#d6bf94", fillOpacity: 1,
+  }).addTo(map).bindTooltip("Start");
+  routeLayer = L.layerGroup().addTo(map);
+  map.on("click", (e) => {
+    start = { lat: e.latlng.lat, lng: e.latlng.lng };
+    startMarker.setLatLng(e.latlng);
+  });
+} else {
+  $("map").hidden = true;
+}
+
+// ---------- places ----------
+fetch("/places").then((r) => r.json()).then((data) => {
+  placesById = Object.fromEntries(data.places.map((p) => [p.place_id, p]));
+  $("place-list").innerHTML = data.places.map((p) => `
+    <label><input type="checkbox" name="must" value="${p.place_id}">
+      <span>${escapeHtml(p.name_en || p.name_ar)} <small lang="ar" dir="rtl">${escapeHtml(p.name_ar || "")}</small></span>
+    </label>`).join("");
+  $("place-list").addEventListener("change", () => {
+    const n = document.querySelectorAll('input[name="must"]:checked').length;
+    $("places-summary").textContent = n ? `${n} place${n > 1 ? "s" : ""} chosen` : "Choose places (optional)";
+  });
+}).catch(() => {
+  $("place-list").innerHTML = '<p class="hint">Could not load the places. Check that the server is running.</p>';
+});
+
+// ---------- planning ----------
+$("trip-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("submit");
+  const status = $("status");
+  const arrival = $("start").value;
+  const departure = $("end").value;
+  if (!arrival || !departure || departure <= arrival.slice(0, 10)) {
+    status.className = "status error";
+    status.textContent = "Choose a departure day after the arrival day.";
+    return;
+  }
+
+  const body = {
+    start_datetime: arrival + ":00",
+    end_datetime: departure + "T00:00:00",
+    user_location: start,
+    interests: [...document.querySelectorAll("#interests input:checked")].map((i) => i.value),
+    selected_place_ids: [...document.querySelectorAll('input[name="must"]:checked')].map((i) => i.value),
+    request_text: $("wish").value.trim(),
+    preferred_time: $("time").value,
+    transport_mode: $("transport").value,
+    language: $("language").value,
+    planner_mode: document.querySelector('input[name="planner"]:checked').value,
+  };
+
+  button.disabled = true;
+  button.textContent = "Planning…";
+  status.className = "status";
+  status.textContent = body.planner_mode === "ai"
+    ? "Finding places, asking the model, then checking every stop."
+    : "Building the plan with the rule-based planner.";
+
+  try {
+    const response = await fetch("/planner", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || `The server answered ${response.status}.`);
+    status.textContent = "";
+    render(data, body.language);
+  } catch (error) {
+    status.className = "status error";
+    status.textContent = `The plan could not be built: ${error.message}`;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Plan my trip";
+  }
+});
+
+function render(data, language) {
+  const out = $("output");
+  const dates = Object.keys(data.plan || {}).sort();
+  const days = dates.filter((d) => data.plan[d].length);
+  routeLayer?.clearLayers();
+
+  if (!days.length) {
+    out.innerHTML = '<div class="empty">No visits fit these dates and choices. Try more days, another time of day, or fewer must-visit places.</div>';
+    return;
+  }
+
+  const name = (s) => (language === "en" && s.name_en) ? s.name_en : (s.name_ar || s.name_en);
+  const ar = language === "ar";
+  const T = ar
+    ? { day: (n) => `اليوم ${n}`, walk: "مشيًا", drive: "بالسيارة", travel: "تنقل", min: "د", km: "كم", skipped: "خارج الخطة" }
+    : { day: (n) => `Day ${n}`, walk: "walk", drive: "drive", travel: "travel", min: "min", km: "km", skipped: "Not in the plan" };
+  let html = "";
+
+  if (data.planner_used === "ai") {
+    html += `<span class="badge">Planned by AI</span>`;
+  } else {
+    html += `<span class="badge">Planned by rules${data.ai_fallback_reason ? " (the AI planner was not available)" : ""}</span>`;
+  }
+  if (data.summary) html += `<p class="summary" dir="auto" lang="${language}">${escapeHtml(data.summary)}</p>`;
+  if (data.ai_meta && data.planner_used === "ai") html += pipeline(data.ai_meta);
+  html += `<div class="itinerary" dir="${ar ? "rtl" : "ltr"}" lang="${language}">`;
+
+  const bounds = [[start.lat, start.lng]];
+  days.forEach((date, dayIndex) => {
+    const stops = data.plan[date];
+    const label = new Date(date + "T00:00:00").toLocaleDateString(language === "ar" ? "ar-SA" : "en-GB",
+      { weekday: "long", day: "numeric", month: "long" });
+    html += `<section class="day reveal"><h3>${T.day(dayIndex + 1)}<small>${label}</small></h3><ol class="stops">`;
+    const line = [[start.lat, start.lng]];
+    stops.forEach((s, i) => {
+      const mode = s.travel_mode === "walking" ? T.walk : s.travel_mode === "driving" ? T.drive : T.travel;
+      const km = s.distance_from_previous_km ? `${ar ? "،" : ","} ${s.distance_from_previous_km} ${T.km}` : "";
+      html += `<li class="stop">
+        <span class="marker" aria-hidden="true">${i + 1}</span>
+        <p class="travel">${s.estimated_travel_minutes} ${T.min} ${mode}${km}</p>
+        <h4><span class="time" dir="ltr">${s.start}–${s.end}</span>${escapeHtml(name(s))}</h4>
+        ${s.reason ? `<p class="reason" dir="auto">${escapeHtml(s.reason)}</p>` : ""}
+      </li>`;
+      const loc = placesById[s.place_id]?.location;
+      if (loc && map) {
+        line.push([loc.lat, loc.lng]);
+        bounds.push([loc.lat, loc.lng]);
+        L.marker([loc.lat, loc.lng], {
+          icon: L.divIcon({ className: "", html: `<span class="marker" style="position:static">${i + 1}</span>`, iconSize: [28, 28] }),
+        }).bindTooltip(`${T.day(dayIndex + 1)}: ${name(s)}`).addTo(routeLayer);
+      }
+    });
+    if (map) L.polyline(line, { color: dayIndex % 2 ? "#a88a55" : "#45563b", weight: 3, opacity: .8 }).addTo(routeLayer);
+    html += `</ol></section>`;
+  });
+
+  const skipped = data.unscheduled_places || [];
+  if (skipped.length) {
+    html += `<section class="skipped reveal"><h3>${T.skipped}</h3><ul>` +
+      skipped.map((u) => `<li>${escapeHtml(name(u))}: <span dir="auto">${escapeHtml(u.reason)}</span></li>`).join("") +
+      `</ul></section>`;
+  }
+  html += `</div>`;
+
+  out.innerHTML = html;
+  map?.fitBounds(bounds, { padding: [30, 30] });
+}
+
+function pipeline(meta) {
+  const rejectedFirst = meta.rejected_first_pass || 0;
+  const steps = [
+    ["Retrieve", `${meta.candidates ?? "–"} places matched (${meta.retrieval === "hybrid" ? "semantic + interests" : "interests only"})`],
+    ["Generate", `${meta.llm_calls} model call${meta.llm_calls === 1 ? "" : "s"}`],
+    ["Validate", rejectedFirst ? `${rejectedFirst} stop${rejectedFirst > 1 ? "s" : ""} rejected in the first plan` : "every stop passed"],
+    ["Repair", meta.repair_rounds ? `${meta.repair_rounds} round, ${meta.rejected_final} left` : "not needed"],
+  ];
+  return `<ol class="pipeline reveal" aria-label="How the AI built this plan">` +
+    steps.map(([title, text], i) => `<li><b><span class="num">${i + 1}</span>${title}</b><span>${text}</span></li>`).join("") +
+    `</ol>`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+</script>
+</body>
+</html>

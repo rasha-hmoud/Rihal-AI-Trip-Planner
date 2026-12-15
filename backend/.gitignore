@@ -5,3 +5,4 @@ firebase_key.json
 .pytest_cache/
 __pycache__/
 evals/results/
+data/place_embeddings.json

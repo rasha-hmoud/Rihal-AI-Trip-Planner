@@ -1,10 +1,14 @@
 """
-Rihal API.
+Rihal API and web app.
 
+    GET  /          the web app (web/index.html)
     GET  /places    the places in the database
     POST /planner   builds a trip plan (AI planner by default, rule-based on request)
 
-Run:  uvicorn main:app --reload
+Places come from Firestore when Firebase credentials are set
+(FIREBASE_CREDENTIALS_JSON or firebase_key.json), otherwise from data/places.xlsx.
+
+Run:  uvicorn main:app --reload   then open http://localhost:8000
 """
 
 import json
@@ -12,53 +16,50 @@ import os
 from datetime import datetime
 from typing import Literal
 
-import firebase_admin
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from firebase_admin import credentials, firestore
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from places_data import load_places_from_firestore
+from places_data import load_places_from_excel, load_places_from_firestore
 from planner.ai_planner import plan_trip
 
 load_dotenv()
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
 app = FastAPI(title="Rihal API", version="2.0.0")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "https://rihal-fc413.web.app",
-        "https://rihal-fc413.firebaseapp.com",
-        "http://localhost:3000",
-        "http://localhost:8080",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:8080",
-    ],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 
 # ------------------------------------------------------------
-# Firebase: FIREBASE_CREDENTIALS_JSON, or firebase_key.json next to this file
+# Places source: Firestore if configured, otherwise the workbook
 # ------------------------------------------------------------
 
-if not firebase_admin._apps:
+
+def connect_firestore():
     credentials_json = os.getenv("FIREBASE_CREDENTIALS_JSON")
-    if credentials_json:
-        cred = credentials.Certificate(json.loads(credentials_json))
-    else:
-        cred = credentials.Certificate(os.path.join(os.path.dirname(os.path.abspath(__file__)), "firebase_key.json"))
-    firebase_admin.initialize_app(cred)
+    key_path = os.path.join(HERE, "firebase_key.json")
+    if not credentials_json and not os.path.exists(key_path):
+        return None
 
-db = firestore.client()
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+
+    if not firebase_admin._apps:
+        cred = credentials.Certificate(json.loads(credentials_json) if credentials_json else key_path)
+        firebase_admin.initialize_app(cred)
+    return firestore.client()
+
+
+db = connect_firestore()
+
+
+def load_places() -> list[dict]:
+    return load_places_from_firestore(db) if db is not None else load_places_from_excel()
 
 
 # ------------------------------------------------------------
-# Request models
+# Request model
 # ------------------------------------------------------------
 
 
@@ -73,7 +74,7 @@ class PlannerRequest(BaseModel):
     user_location: UserLocation
     interests: list[str] = Field(default_factory=list)
     selected_place_ids: list[str] = Field(default_factory=list)
-    preferred_time: str = "any"
+    preferred_time: Literal["any", "morning", "evening"] = "any"
     transport_mode: Literal["auto", "walking", "driving"] = "auto"
 
     # Free-text wish, e.g. "a quiet family evening with nature and local food".
@@ -91,25 +92,25 @@ class PlannerRequest(BaseModel):
 # ------------------------------------------------------------
 
 
-@app.get("/")
-def home():
-    return {"message": "Welcome to Rihal API!"}
+@app.get("/", include_in_schema=False)
+def web_app():
+    return FileResponse(os.path.join(HERE, "web", "index.html"))
 
 
 @app.get("/places")
 def get_places():
-    places = load_places_from_firestore(db)
+    places = load_places()
     return {"count": len(places), "places": places}
 
 
 @app.post("/planner")
 def create_plan(request: PlannerRequest):
     if request.end_datetime <= request.start_datetime:
-        raise HTTPException(status_code=400, detail="end_datetime must be after start_datetime")
+        raise HTTPException(status_code=400, detail="The departure must be after the arrival.")
 
-    places = load_places_from_firestore(db)
+    places = load_places()
     if not places:
-        raise HTTPException(status_code=404, detail="No places found in the database")
+        raise HTTPException(status_code=404, detail="No places found in the database.")
 
     try:
         result = plan_trip(
@@ -133,11 +134,10 @@ def create_plan(request: PlannerRequest):
         "planner_used": result.get("planner_used", "rules"),
         "plan": result.get("plan", {}),
         "planning_dates": result.get("planning_dates", list(result.get("plan", {}))),
-        "explanation": result.get("ai_summary", ""),
+        "summary": result.get("ai_summary", ""),
         "scheduled_place_ids": result.get("scheduled_place_ids", []),
         "unscheduled_places": result.get("unscheduled_places", []),
-        "free_time_gaps": result.get("free_time_gaps", {}),
         "ai_meta": result.get("ai_meta"),
+        "ai_rejected_stops": result.get("ai_rejected_stops", []),
         "ai_fallback_reason": result.get("ai_fallback_reason"),
-        "notes": result.get("notes", []),
     }
