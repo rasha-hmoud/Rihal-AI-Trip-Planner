@@ -1,6 +1,6 @@
 ![Rihal](docs/images/rihal_banner.jpg)
 
-# Rihal (رِحال): AI Trip Planner for Madinah
+# Rihal: AI Trip Planner for Madinah
 
 An LLM plans a visitor's trip in Madinah using only places from a curated database, then every stop is checked against opening hours and real travel times. A web app in Arabic and English, styled after Rihal's original mobile app, shows the plan day by day with place photos, a map of the route, the reason for each stop, and how the AI built it.
 

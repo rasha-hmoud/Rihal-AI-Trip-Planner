@@ -31,15 +31,10 @@ def get_route_matrix(
     locations,
     profile="driving-car",
 ):
-    """
-    يرسل طلب Matrix واحد إلى ORS.
+    """Send one Matrix request to ORS.
 
-    locations:
-        [(lat, lng), ...]
-
-    profile:
-        driving-car
-        foot-walking
+    locations: [(lat, lng), ...]
+    profile: driving-car or foot-walking
     """
 
     if not ORS_API_KEY:
@@ -47,8 +42,7 @@ def get_route_matrix(
 
     url = f"{BASE_MATRIX_URL}/{profile}"
 
-    # ORS يحتاج:
-    # [longitude, latitude]
+    # ORS expects [longitude, latitude]
     ors_locations = [[lng, lat] for lat, lng in locations]
 
     body = {
@@ -101,10 +95,7 @@ def get_route_matrix(
 
 
 def build_route_cache(locations):
-    """
-    يسحب Matrix للمشي + السيارة مرة واحدة
-    ويحفظها للاستخدام طوال التخطيط.
-    """
+    """Fetch the walking and driving matrices once and cache them for the whole planning run."""
 
     clean_locations = []
     seen = set()
@@ -207,10 +198,7 @@ def get_cached_route(
     origin,
     destination,
 ):
-    """
-    يقرأ المسافة والوقت من الـCache.
-    لا يرسل أي API request جديد.
-    """
+    """Read distance and time from the cache. Never sends a new API request."""
 
     if origin is None or destination is None:
         return None
@@ -238,7 +226,7 @@ def get_cached_route(
 
     recommended_mode = None
 
-    # إذا مسافة المشي <= 1.5 كم
+    # Walk when the distance is at most 1.5 km
     if walking is not None:
 
         walking_distance = walking.get("distance_km")
